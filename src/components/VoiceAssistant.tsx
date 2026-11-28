@@ -21,6 +21,7 @@ import type {
   LinkXrayResult,
   ScamLesson,
 } from "../../shared/types.ts";
+import { auth } from "../firebase.ts";
 import { getStrings } from "../i18n/translations.ts";
 import {
   createGuardianAlert,
@@ -28,6 +29,7 @@ import {
   saveCheckAndMaybeAlert,
 } from "../services/firestoreService.ts";
 import { base64PcmToFloat32, pcmFloatToBase64 } from "../utils/media.ts";
+import { PulseRings } from "./ThemeVisuals.tsx";
 import { WhyScamShieldDecided } from "./WhyScamShieldDecided.tsx";
 
 interface VoiceAssistantProps {
@@ -193,9 +195,14 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
 
+      const idToken = await auth.currentUser?.getIdToken();
+      if (!idToken) {
+        throw new Error("Please sign in again to start Voice Assistant.");
+      }
       const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const regionParam = family.region === "US" ? "US" : "IN";
       const ws = new WebSocket(
-        `${proto}//${window.location.host}/live-guard?mode=assistant&lang=${voiceLanguage}`
+        `${proto}//${window.location.host}/live-guard?mode=assistant&lang=${encodeURIComponent(voiceLanguage)}&region=${encodeURIComponent(regionParam)}&token=${encodeURIComponent(idToken)}`
       );
       wsRef.current = ws;
 
@@ -340,16 +347,16 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
   };
 
   return (
-    <div className={`${isDrawer ? "" : "max-w-3xl mx-auto px-4 py-6 pb-28"} space-y-5`}>
+    <div className={`${isDrawer ? "" : "max-w-3xl mx-auto px-4 py-6 pb-28"} space-y-5 ss-enter`}>
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold ss-gradient-text">
             Voice Assistant
           </h1>
-          <p className="text-base text-slate-600 dark:text-slate-300 mt-1">
+          <p className="text-base text-[var(--ss-text-2)] mt-1">
             Speak naturally anytime — ScamShield speaks back in{" "}
-            <strong className="text-[#1a73e8] dark:text-blue-400">
+            <strong className="text-[var(--ss-accent)]">
               {t.voiceLanguageLabels[voiceLanguage]}
             </strong>
             . You can interrupt mid-sentence.
@@ -363,7 +370,7 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
               onCloseDrawer();
             }}
             aria-label="Close voice assistant"
-            className="min-h-[44px] min-w-[44px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+            className="ss-chip min-h-[44px] min-w-[44px] p-0 text-[var(--ss-text)] hover:border-[var(--ss-accent)]/40 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -371,37 +378,40 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
       </div>
 
       {/* Main Voice Control Card */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5">
+      <div className="ss-card p-6 space-y-5">
         <div className="flex flex-col items-center text-center space-y-4">
-          <button
-            type="button"
-            onClick={() => (connected ? stopSession() : void startSession())}
-            disabled={connecting}
-            aria-label={connected ? "Stop voice assistant" : "Start voice assistant"}
-            className={`w-24 h-24 rounded-full flex items-center justify-center text-white shadow-md transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1a73e8] ${
-              connected
-                ? "bg-[#d93025] hover:bg-[#b72219]"
-                : "bg-[#1a73e8] hover:bg-[#1557b0]"
-            }`}
-          >
-            {connecting ? (
-              <Loader2 className="w-10 h-10 animate-spin" />
-            ) : connected ? (
-              <Volume2 className="w-10 h-10" />
-            ) : (
-              <Mic className="w-10 h-10" />
-            )}
-          </button>
+          <div className="relative flex items-center justify-center w-32 h-32">
+            {connected && <PulseRings color="blue" size={126} />}
+            <button
+              type="button"
+              onClick={() => (connected ? stopSession() : void startSession())}
+              disabled={connecting}
+              aria-label={connected ? "Stop voice assistant" : "Start voice assistant"}
+              className={`relative z-10 w-24 h-24 rounded-full flex items-center justify-center text-white transition-transform active:scale-95 ${
+                connected
+                  ? "bg-gradient-to-br from-[#E53547] to-[#B8192B] border border-[#FF4D5E]/60 shadow-[0_0_32px_rgba(255,77,94,0.5)]"
+                  : "bg-gradient-to-br from-[#2F5BFF] to-[#0324DF] border border-[#87B9DB]/40 shadow-[0_0_32px_rgba(47,91,255,0.55)]"
+              }`}
+            >
+              {connecting ? (
+                <Loader2 className="w-10 h-10 animate-spin" />
+              ) : connected ? (
+                <Volume2 className="w-10 h-10" />
+              ) : (
+                <Mic className="w-10 h-10" />
+              )}
+            </button>
+          </div>
 
           <div>
-            <p className="text-xl font-extrabold text-slate-900 dark:text-white">
+            <p className="font-display text-xl font-bold text-[var(--ss-text)]">
               {connecting
                 ? "Connecting live voice…"
                 : connected
                   ? "Listening — speak or interrupt anytime"
                   : "Tap microphone to talk"}
             </p>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-sm text-[var(--ss-text-2)] mt-1">
               Try asking: “Someone claiming to be police asked for my OTP — is this real?”
             </p>
           </div>
@@ -411,15 +421,19 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
               <button
                 type="button"
                 onClick={() => setMuted(!muted)}
-                className="min-h-[48px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold text-base flex items-center gap-2"
+                className="ss-btn-ghost min-h-[48px] px-4 text-base"
               >
-                {muted ? <MicOff className="w-5 h-5 text-[#d93025]" /> : <Mic className="w-5 h-5 text-[#188038]" />}
+                {muted ? (
+                  <MicOff className="w-5 h-5 text-[var(--ss-scam)]" />
+                ) : (
+                  <Mic className="w-5 h-5 text-[var(--ss-safe)]" />
+                )}
                 <span>{muted ? "Unmute mic" : "Mute mic"}</span>
               </button>
               <button
                 type="button"
                 onClick={stopSession}
-                className="min-h-[48px] px-5 rounded-xl bg-[#d93025] text-white font-bold text-base"
+                className="ss-btn-danger min-h-[48px] px-5 text-base"
               >
                 End session
               </button>
@@ -435,11 +449,11 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
               value={textDraft}
               onChange={(e) => setTextDraft(e.target.value)}
               placeholder="Or type a message / URL to ask about..."
-              className="flex-1 min-h-[48px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white focus:outline-none focus:border-[#1a73e8]"
+              className="ss-input flex-1 min-h-[48px] px-4 text-base"
             />
             <button
               type="submit"
-              className="min-h-[48px] px-4 rounded-xl bg-[#1a73e8] text-white font-bold flex items-center gap-1.5 shrink-0"
+              className="ss-btn-primary min-h-[48px] px-4 shrink-0"
             >
               <Send className="w-4 h-4" />
               <span>Send</span>
@@ -448,19 +462,19 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
         )}
 
         {runningTool && (
-          <div className="rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-[#1a73e8]/30 px-4 py-3 flex items-center gap-3 text-base font-semibold text-[#1a73e8] dark:text-blue-300">
-            <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+          <div className="ss-card-subtle border-[var(--ss-primary)]/45 px-4 py-3 flex items-center gap-3 text-base font-semibold text-[var(--ss-accent)]">
+            <Loader2 className="w-5 h-5 animate-spin text-[var(--ss-primary)] shrink-0" />
             <span>{toolLabel(runningTool)}</span>
           </div>
         )}
 
         {errorMsg && (
-          <div className="rounded-xl border border-[#d93025]/40 bg-[#d93025]/5 p-4 flex items-center justify-between gap-3">
-            <p className="text-base font-semibold text-[#d93025] dark:text-red-400">{errorMsg}</p>
+          <div className="ss-card-subtle border-[var(--ss-scam)]/50 p-4 flex items-center justify-between gap-3">
+            <p className="text-base font-semibold text-[#FF7A87]">{errorMsg}</p>
             <button
               type="button"
               onClick={() => void startSession()}
-              className="min-h-[44px] px-4 rounded-xl bg-[#d93025] text-white font-bold text-sm shrink-0"
+              className="ss-btn-danger min-h-[44px] px-4 text-sm shrink-0"
             >
               {t.retry}
             </button>
@@ -470,8 +484,8 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
 
       {/* Guardian Alert Confirmation Banner */}
       {guardianAlertBanner && (
-        <div className="rounded-2xl bg-[#188038] text-white p-4 flex items-center gap-3">
-          <Bell className="w-6 h-6 shrink-0" />
+        <div className="ss-card border-[var(--ss-safe)]/55 bg-[var(--ss-safe)]/15 text-[#DCFCE7] p-4 flex items-center gap-3">
+          <Bell className="w-6 h-6 text-[var(--ss-safe)] shrink-0" />
           <p className="text-base font-bold">{guardianAlertBanner}</p>
         </div>
       )}
@@ -486,7 +500,7 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
                 href={regionCfg.helplineHref}
                 target={regionCfg.helplineIsExternal ? "_blank" : undefined}
                 rel={regionCfg.helplineIsExternal ? "noopener noreferrer" : undefined}
-                className="min-h-[64px] px-5 rounded-2xl bg-[#d93025] hover:bg-[#b72219] text-white text-xl font-extrabold flex items-center justify-center gap-3"
+                className="min-h-[64px] px-5 ss-btn-danger text-xl"
               >
                 {regionCfg.helplineIsExternal ? (
                   <ExternalLink className="w-6 h-6 shrink-0" />
@@ -499,7 +513,7 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
             {showCallGuardian && (
               <a
                 href={`tel:${family.guardianPhone}`}
-                className="min-h-[64px] px-5 rounded-2xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white text-xl font-extrabold flex items-center justify-center gap-3 border border-slate-700"
+                className="min-h-[64px] px-5 ss-btn-primary text-xl"
               >
                 <PhoneCall className="w-6 h-6 shrink-0" />
                 <span>{t.callGuardian} ({family.guardianName})</span>
@@ -512,24 +526,24 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
       {/* Verdict Card returned from check_message tool */}
       {latestCheck && (
         <div
-          className={`rounded-2xl border-2 p-5 space-y-3 ${
+          className={`ss-card p-5 space-y-3 ${
             latestCheck.result.verdict === "SCAM"
-              ? "border-[#d93025] bg-[#d93025]/5"
+              ? "border-[var(--ss-scam)]/55"
               : latestCheck.result.verdict === "SUSPICIOUS"
-                ? "border-[#f9ab00] bg-[#f9ab00]/10"
-                : "border-[#188038] bg-[#188038]/5"
+                ? "border-[var(--ss-warn)]/55"
+                : "border-[var(--ss-safe)]/55"
           }`}
         >
           <div className="flex items-center gap-3">
             {latestCheck.result.verdict === "SAFE" ? (
-              <CheckCircle2 className="w-7 h-7 text-[#188038] shrink-0" />
+              <CheckCircle2 className="w-7 h-7 text-[var(--ss-safe)] shrink-0" />
             ) : latestCheck.result.verdict === "SUSPICIOUS" ? (
-              <AlertTriangle className="w-7 h-7 text-[#f9ab00] shrink-0" />
+              <AlertTriangle className="w-7 h-7 text-[var(--ss-warn)] shrink-0" />
             ) : (
-              <ShieldAlert className="w-7 h-7 text-[#d93025] shrink-0" />
+              <ShieldAlert className="w-7 h-7 text-[var(--ss-scam)] shrink-0" />
             )}
             <div>
-              <p className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+              <p className="font-display text-2xl font-bold text-[var(--ss-text)]">
                 {latestCheck.result.verdict === "SAFE"
                   ? t.verdictSafe
                   : latestCheck.result.verdict === "SUSPICIOUS"
@@ -537,26 +551,27 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
                     : t.verdictScam}{" "}
                 · {t.scamTypeLabels[latestCheck.result.scamType] || latestCheck.result.scamType}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              <p className="font-mono text-xs text-[var(--ss-text-2)] tabular-nums">
                 Decision: {latestCheck.result.decisionLatencyMs} ms · triage: {latestCheck.result.triageMode}
               </p>
             </div>
           </div>
 
           {latestCheck.patternMatches > 0 && (
-            <div className="rounded-xl bg-[#d93025] text-white px-4 py-2.5 text-base font-bold flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 shrink-0" />
+            <div className="rounded-xl bg-[var(--ss-scam)]/20 border border-[var(--ss-scam)]/50 text-[#FFD7DC] px-4 py-2.5 text-base font-bold flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-[var(--ss-scam)] shrink-0" />
               <span>Reported in {latestCheck.patternMatches} earlier scams</span>
             </div>
           )}
 
-          <p className="text-lg font-semibold text-slate-900 dark:text-white">
+          <p className="text-lg font-semibold text-[var(--ss-text)]">
             {latestCheck.result.reasonLocal}
           </p>
-          <p className="text-base text-slate-700 dark:text-slate-200">
-            <strong>{t.whatToDo}:</strong> {latestCheck.result.whatToDoLocal}
+          <p className="text-base text-[var(--ss-text-2)]">
+            <strong className="text-[var(--ss-text)]">{t.whatToDo}:</strong>{" "}
+            {latestCheck.result.whatToDoLocal}
           </p>
-          <p className="text-base font-semibold text-[#188038] dark:text-emerald-400">
+          <p className="text-base font-semibold text-[var(--ss-safe)]">
             {latestCheck.result.rememberTipLocal}
           </p>
           <WhyScamShieldDecided
@@ -576,17 +591,18 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
 
       {/* Link X-Ray Card returned from inspect_link tool */}
       {latestLinkXray && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
+        <div className="ss-card p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-[#1a73e8]" />
+            <h3 className="font-display text-lg font-bold text-[var(--ss-text)] flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-[var(--ss-accent)]" />
               <span>Link X-Ray · {latestLinkXray.verdict}</span>
             </h3>
-            <span className="text-xs text-slate-500 dark:text-slate-400">Sandboxed</span>
+            <span className="ss-chip text-xs text-[var(--ss-accent)]">Sandboxed</span>
           </div>
-          <p className="text-base text-slate-800 dark:text-slate-200">{latestLinkXray.summaryLocal}</p>
-          <p className="text-sm text-slate-500 dark:text-slate-400 break-all">
-            Destination (not clickable): <code className="font-mono">{latestLinkXray.finalUrl}</code>
+          <p className="text-base text-[var(--ss-text)]">{latestLinkXray.summaryLocal}</p>
+          <p className="text-sm text-[var(--ss-text-2)] break-all">
+            Destination (not clickable):{" "}
+            <code className="font-mono text-[var(--ss-accent)]">{latestLinkXray.finalUrl}</code>
           </p>
           {!latestCheck && (
             <WhyScamShieldDecided
@@ -600,12 +616,12 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
 
       {/* Scam Explanation Card returned from explain_scam tool */}
       {latestLesson && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2">
-          <h3 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+        <div className="ss-card p-5 space-y-2">
+          <h3 className="font-display text-xl font-bold text-[var(--ss-text)]">
             {latestLesson.title}
           </h3>
-          <p className="text-base text-slate-800 dark:text-slate-200">{latestLesson.howItWorks}</p>
-          <p className="text-base font-semibold text-[#188038] dark:text-emerald-400">
+          <p className="text-base text-[var(--ss-text-2)]">{latestLesson.howItWorks}</p>
+          <p className="text-base font-semibold text-[var(--ss-safe)]">
             {latestLesson.rememberTip}
           </p>
         </div>
@@ -613,18 +629,20 @@ export const VoiceAssistant: React.FC<VoiceAssistantProps> = ({
 
       {/* Live Conversation Transcript */}
       {transcripts.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2.5 max-h-60 overflow-y-auto">
-          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Live conversation</p>
+        <div className="ss-card-subtle p-4 space-y-2.5 max-h-60 overflow-y-auto">
+          <p className="text-xs font-bold text-[var(--ss-accent)] uppercase tracking-wider">
+            Live conversation
+          </p>
           {transcripts.map((item, idx) => (
             <div
               key={idx}
               className={`rounded-xl px-3.5 py-2.5 text-base ${
                 item.who === "parent"
-                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700"
-                  : "bg-[#1a73e8]/10 dark:bg-[#1a73e8]/20 text-slate-900 dark:text-blue-100"
+                  ? "bg-[#13162F]/80 text-[var(--ss-text)] border border-[var(--ss-border)]"
+                  : "bg-[var(--ss-primary)]/18 text-[var(--ss-text)] border border-[var(--ss-primary)]/35"
               }`}
             >
-              <span className="font-bold mr-1.5">
+              <span className="font-bold mr-1.5 text-[var(--ss-accent)]">
                 {item.who === "parent" ? `${family.parentName}:` : "ScamShield:"}
               </span>
               <span>{item.text}</span>

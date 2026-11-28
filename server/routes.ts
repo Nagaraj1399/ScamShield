@@ -2,7 +2,6 @@ import { Modality, ThinkingLevel, Type } from "@google/genai";
 import express from "express";
 import fs from "node:fs";
 import os from "node:os";
-import path from "node:path";
 import multer from "multer";
 import {
   DECISION,
@@ -21,6 +20,7 @@ import type {
   ScamLesson,
   VideoCheckResult,
 } from "../shared/types.ts";
+import { createPerUserRateLimit, requireFirebaseAuth } from "./auth.ts";
 import {
   getAiClient,
   getErrorMessage,
@@ -35,7 +35,6 @@ import {
   runCallGuardScore,
   runSandboxInspect,
   runScamCheck,
-  SANDBOX_SCREENSHOT_DIR,
 } from "./scamService.ts";
 
 const upload = multer({
@@ -55,8 +54,16 @@ export function createApiRouter() {
     });
   });
 
+  // Require a valid Firebase ID token for every /api/* route other than /api/health
+  router.use(requireFirebaseAuth);
+
+  const checkRateLimit = createPerUserRateLimit("check", 30, 60_000);
+  const callGuardRateLimit = createPerUserRateLimit("call-guard-score", 30, 60_000);
+  const liveTokenRateLimit = createPerUserRateLimit("live-token", 5, 60_000);
+  const sandboxRateLimit = createPerUserRateLimit("sandbox-inspect", 5, 60_000);
+
   // 1. Check This: Extract -> Parallel WORKER items + parallel Antigravity sandbox (when multi-item) -> DECISION triage -> Advice / Neon escalation
-  router.post("/check", async (req, res) => {
+  router.post("/check", checkRateLimit, async (req, res) => {
     try {
       const {
         text = "",
@@ -176,7 +183,7 @@ export function createApiRouter() {
   });
 
   // 2b. Single-use ephemeral auth token for browser Live Call Guard transcription (never exposes GEMINI_API_KEY)
-  router.post("/live-token", async (_req, res) => {
+  router.post("/live-token", liveTokenRateLimit, async (_req, res) => {
     try {
       const v1alphaAi = getV1AlphaAiClient();
       const now = Date.now();
@@ -265,7 +272,7 @@ export function createApiRouter() {
   });
 
   // 2c. Live Call Guard incremental transcript detection loop (Decision 1 + Neon escalation + Pause-before-pay + 20s cooldown)
-  router.post("/call-guard/score", async (req, res) => {
+  router.post("/call-guard/score", callGuardRateLimit, async (req, res) => {
     try {
       const { transcript, lastWarnedAtMs, prevPressureScore, prevAsksFor } = req.body ?? {};
       if (!transcript || typeof transcript !== "string" || !transcript.trim()) {
@@ -287,7 +294,7 @@ export function createApiRouter() {
   });
 
   // 3. Link Sandbox Inspector (Managed Agent antigravity-preview-09-2026)
-  router.post("/sandbox-inspect", async (req, res) => {
+  router.post("/sandbox-inspect", sandboxRateLimit, async (req, res) => {
     try {
       const { url } = req.body ?? {};
       if (!url || typeof url !== "string") {
@@ -311,28 +318,6 @@ export function createApiRouter() {
         error: "Feature unavailable — retry",
       });
     }
-  });
-
-  // 3b. Serve captured sandbox landing-page screenshot safely (never opens suspicious URL in user's browser)
-  router.get("/sandbox-screenshot/:filename", (req, res) => {
-    const filename = String(req.params.filename || "");
-    if (!/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/.test(filename)) {
-      res.status(400).json({ error: "Invalid screenshot identifier." });
-      return;
-    }
-    const filePath = path.join(SANDBOX_SCREENSHOT_DIR, filename);
-    if (!fs.existsSync(filePath)) {
-      res.status(404).json({ error: "Screenshot not found." });
-      return;
-    }
-    const ext = path.extname(filename).toLowerCase();
-    const contentType =
-      ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
-    res.setHeader("Content-Type", contentType);
-    res.setHeader("Content-Security-Policy", "default-src 'none'");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Cache-Control", "private, max-age=3600");
-    fs.createReadStream(filePath).pipe(res);
   });
 
   // 4. Video-Call Digital Arrest Detector (Files API + REASONING with agentic video processing)
@@ -831,8 +816,8 @@ riskTrend must be "rising", "stable", or "improving".`,
       const lessonTypes = SCAM_TYPES.filter((t) => t !== "other");
       const resp = await ai.models.generateContent({
         model: REASONING,
-        contents: `Generate 8 short, warm, elder-friendly Scam Safety Lessons strictly in clear English for an elderly parent in India.
-Cover exactly these 8 scam types: ${lessonTypes.join(", ")}.
+        contents: `Generate ${lessonTypes.length} short, warm, elder-friendly Scam Safety Lessons strictly in clear English for an elderly parent.
+Cover exactly these ${lessonTypes.length} scam types: ${lessonTypes.join(", ")}.
 For each lesson provide:
 - title (short, clear)
 - howItWorks (2 simple sentences)

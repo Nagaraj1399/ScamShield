@@ -1,8 +1,4 @@
 import { ThinkingLevel, Type } from "@google/genai";
-import crypto from "node:crypto";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import {
   DECISION,
   REASONING,
@@ -25,8 +21,6 @@ import {
   getV1BetaAiClient,
   isAuthOrKeyError,
 } from "./gemini.ts";
-
-export const SANDBOX_SCREENSHOT_DIR = path.join(os.tmpdir(), "scamshield-sandbox-screenshots");
 
 export const EXTRACT_SCHEMA = {
   type: Type.OBJECT,
@@ -686,12 +680,10 @@ ${triageInputText}`,
 
   const decisionLatencyMs = Math.max(1, Math.round(performance.now() - decisionStart));
   const minConfidence = Math.min(isScamConf, scamTypeConf, pressureConf, asksForConf);
-  // Same Neon escalation routing rules as Live Call Guard:
-  // High-confidence clear scam (>= 0.80 & conf >= 0.75) stays fast on Decision 1;
-  // uncertain band (0.50..0.80) or low confidence (< 0.75) escalates to Gemini 4 Neon.
-  const directClearScam = isScamProb >= 0.80 && isScamConf >= 0.75;
+  // Escalate to Gemini 4 Neon only when (is_scam between 0.50 and 0.80) OR (is_scam >= 0.35 AND is_scam confidence < 0.75)
   const escalatedToNeon =
-    !directClearScam && ((isScamProb >= 0.50 && isScamProb < 0.80) || minConfidence < 0.75);
+    (isScamProb >= 0.50 && isScamProb <= 0.80) ||
+    (isScamProb >= 0.35 && isScamConf < 0.75);
 
   const preliminaryVerdict =
     isScamProb >= 0.65 ? "SCAM" : isScamProb >= 0.35 ? "SUSPICIOUS" : "SAFE";
@@ -789,8 +781,8 @@ Output requirements (strictly in English):
     (maxSensitiveAskProb >= 0.6 && isScamProb >= 0.35);
 
   const escalationReason = escalatedToNeon
-    ? minConfidence < 0.75
-      ? `Escalated to Gemini 4 Neon because confidence was ${Math.round(minConfidence * 100)}%`
+    ? isScamConf < 0.75
+      ? `Escalated to Gemini 4 Neon because is_scam confidence was ${Math.round(isScamConf * 100)}%`
       : `Escalated to Gemini 4 Neon because scam probability was in the uncertain band (${Math.round(isScamProb * 100)}%)`
     : triageMode === "decision-1"
       ? "Handled by Decision 1"
@@ -910,7 +902,7 @@ Target URL: ${parsedUrl.toString()}`,
         try {
           const downloaded = await envFiles.download({ environment: envId, path: candidate.file });
           const buf = Buffer.from(downloaded instanceof ArrayBuffer ? new Uint8Array(downloaded) : downloaded);
-          if (buf.length > 200 && buf.length <= 5_000_000) {
+          if (buf.length > 200 && buf.length <= 750_000) {
             imgBuf = buf;
             imgExt = candidate.ext;
             break;
@@ -923,17 +915,15 @@ Target URL: ${parsedUrl.toString()}`,
 
     if (!imgBuf && finalInteraction.output_image?.data) {
       const buf = Buffer.from(finalInteraction.output_image.data, "base64");
-      if (buf.length > 200 && buf.length <= 5_000_000) {
+      if (buf.length > 200 && buf.length <= 750_000) {
         imgBuf = buf;
         imgExt = finalInteraction.output_image.mime_type?.includes("png") ? "png" : "jpg";
       }
     }
 
     if (imgBuf) {
-      fs.mkdirSync(SANDBOX_SCREENSHOT_DIR, { recursive: true });
-      const fileName = `xray_${crypto.randomBytes(10).toString("hex")}.${imgExt}`;
-      fs.writeFileSync(path.join(SANDBOX_SCREENSHOT_DIR, fileName), imgBuf);
-      screenshotUrl = `/api/sandbox-screenshot/${fileName}`;
+      const mime = imgExt === "png" ? "image/png" : "image/jpeg";
+      screenshotUrl = `data:${mime};base64,${imgBuf.toString("base64")}`;
     }
   } catch {
     // Screenshot unavailable — UI hides screenshot section cleanly
@@ -1357,7 +1347,8 @@ ${cleanTranscript}`,
 
   const directWarn = isScamProb >= 0.80 && isScamConf >= 0.75;
   const shouldEscalate =
-    !directWarn && ((isScamProb >= 0.50 && isScamProb < 0.80) || minConfidence < 0.75);
+    (isScamProb >= 0.50 && isScamProb <= 0.80) ||
+    (isScamProb >= 0.35 && isScamConf < 0.75);
 
   let escalatedToNeon = false;
   let neonVerdict: "scam" | "suspicious" | "safe" | undefined;

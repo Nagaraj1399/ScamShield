@@ -9,11 +9,13 @@ import {
   QrCode,
   Share2,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { REGION_CONFIG, type AppLanguage, type AppRegion } from "../../shared/constants.ts";
 import { getStrings } from "../i18n/translations.ts";
 import { createFamilySetup, pairGuardianWithCode } from "../services/firestoreService.ts";
+import { GlowShield, SpaceBackground } from "./ThemeVisuals.tsx";
 
 interface SetupScreenProps {
   initialRole: "parent" | "guardian";
@@ -81,6 +83,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
   onToast,
 }) => {
   const t = getStrings(language);
+  const [selectedRole, setSelectedRole] = useState<"parent" | "guardian">(initialRole);
   const [mode, setMode] = useState<"create" | "join">(
     initialPairCode ? "join" : "create"
   );
@@ -107,7 +110,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
     QRCode.toDataURL(pairUrl, {
       width: 220,
       margin: 2,
-      color: { dark: "#0f172a", light: "#ffffff" },
+      color: { dark: "#03040A", light: "#ffffff" },
     })
       .then(setQrDataUrl)
       .catch(() => setQrDataUrl(""));
@@ -140,7 +143,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
         guardianPhone: phoneCheck.normalized,
         language,
         region,
-        role: initialRole,
+        role: selectedRole,
       });
       setGuardianPhone(phoneCheck.normalized);
       setCreatedCode(fam.familyCode);
@@ -206,37 +209,39 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
 
   const steps = [
     { num: 1, label: "1 Details" },
-    { num: 2, label: "2 Pair devices" },
+    { num: 2, label: "2 Pair" },
     { num: 3, label: "3 Done" },
   ];
 
+  const pairingDigits = (createdCode || "").padEnd(6, " ").slice(0, 6).split("");
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 py-8 px-4 transition-colors">
-      <div className="max-w-xl mx-auto">
+    <div className="min-h-screen relative text-[var(--ss-text)] flex flex-col items-center justify-center py-8 px-4">
+      <SpaceBackground variant="subtle" />
+
+      <div className="relative z-10 w-full max-w-[440px] mx-auto ss-enter">
         <button
           type="button"
           onClick={() => {
             if (step === 2 && mode === "join") setStep(1);
-            else if (step === 3 && createdFamilyId) onComplete(createdFamilyId, initialRole);
+            else if (step === 3 && createdFamilyId) onComplete(createdFamilyId, selectedRole);
             else onBack();
           }}
-          className="inline-flex items-center gap-2 text-base font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white mb-6 min-h-[44px]"
+          className="ss-chip min-h-[40px] mb-4 text-sm font-semibold hover:border-[var(--ss-accent)]/40"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <ArrowLeft className="w-4 h-4 text-[var(--ss-accent)]" />
           <span>Back</span>
         </button>
 
-        <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 bg-white dark:bg-slate-900 shadow-xs space-y-6">
-          {/* Header */}
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-[#1a73e8] text-white flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
+        <div className="ss-card p-6 sm:p-7 space-y-6">
+          {/* Centered small GlowShield + Title */}
+          <div className="flex flex-col items-center text-center space-y-2.5">
+            <GlowShield color="blue" size={44} animate={false} />
             <div>
-              <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+              <h1 className="font-display text-2xl font-bold ss-gradient-text">
                 Family setup
               </h1>
-              <p className="text-sm text-slate-600 dark:text-slate-300">
+              <p className="text-sm text-[var(--ss-text-2)] mt-0.5">
                 Connect a parent and a guardian in under a minute.
               </p>
             </div>
@@ -250,12 +255,12 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               return (
                 <div
                   key={s.num}
-                  className={`rounded-xl px-3 py-2 text-center text-xs sm:text-sm font-bold border transition-colors ${
+                  className={`rounded-xl px-2.5 py-2 text-center text-xs font-bold border transition-colors whitespace-nowrap ${
                     isActive
-                      ? "bg-[#1a73e8] text-white border-[#1a73e8]"
+                      ? "bg-[var(--ss-primary)] text-white border-[var(--ss-accent)]/40 shadow-[0_0_18px_rgba(47,91,255,0.45)]"
                       : isDone
-                        ? "bg-[#188038]/10 text-[#188038] dark:text-emerald-400 border-[#188038]/30"
-                        : "bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700"
+                        ? "bg-[var(--ss-safe)]/15 text-[var(--ss-safe)] border-[var(--ss-safe)]/35"
+                        : "bg-[var(--ss-surface-2)] text-[var(--ss-text-2)] border-[var(--ss-border)]"
                   }`}
                 >
                   {s.label}
@@ -264,21 +269,100 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             })}
           </div>
 
-          {/* Step 1: Details */}
+          {/* Step 1: Role Choice + Details */}
           {step === 1 && (
             <>
-              {(initialRole === "guardian" || initialPairCode) && (
-                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+              {/* Selectable Role Glass Cards */}
+              {!initialPairCode && (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-[var(--ss-text-2)]">
+                    Choose role for this device
+                  </p>
+                  <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Device role">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedRole === "parent"}
+                      onClick={() => {
+                        setSelectedRole("parent");
+                        setMode("create");
+                        setError(null);
+                      }}
+                      className={`text-left rounded-2xl p-4 border backdrop-blur-md transition-all flex flex-col gap-2 min-h-[108px] ${
+                        selectedRole === "parent"
+                          ? "bg-[#2F5BFF]/16 border-[#2F5BFF] shadow-[0_0_24px_rgba(47,91,255,0.42)]"
+                          : "bg-[#0B0E22]/70 border-[var(--ss-border)] hover:border-[var(--ss-accent)]/40"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <ShieldCheck
+                          className={`w-5 h-5 ${
+                            selectedRole === "parent"
+                              ? "text-[var(--ss-accent)]"
+                              : "text-[var(--ss-text-2)]"
+                          }`}
+                        />
+                        {selectedRole === "parent" && (
+                          <Check className="w-4 h-4 text-[var(--ss-accent)]" />
+                        )}
+                      </div>
+                      <span className="font-display text-sm font-bold text-[var(--ss-text)]">
+                        {t.iAmParent}
+                      </span>
+                      <span className="text-xs text-[var(--ss-text-2)] leading-snug">
+                        Get spoken alerts &amp; call guard
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={selectedRole === "guardian"}
+                      onClick={() => {
+                        setSelectedRole("guardian");
+                        setError(null);
+                      }}
+                      className={`text-left rounded-2xl p-4 border backdrop-blur-md transition-all flex flex-col gap-2 min-h-[108px] ${
+                        selectedRole === "guardian"
+                          ? "bg-[#2F5BFF]/16 border-[#2F5BFF] shadow-[0_0_24px_rgba(47,91,255,0.42)]"
+                          : "bg-[#0B0E22]/70 border-[var(--ss-border)] hover:border-[var(--ss-accent)]/40"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <Users
+                          className={`w-5 h-5 ${
+                            selectedRole === "guardian"
+                              ? "text-[var(--ss-accent)]"
+                              : "text-[var(--ss-text-2)]"
+                          }`}
+                        />
+                        {selectedRole === "guardian" && (
+                          <Check className="w-4 h-4 text-[var(--ss-accent)]" />
+                        )}
+                      </div>
+                      <span className="font-display text-sm font-bold text-[var(--ss-text)]">
+                        {t.protectMyParent}
+                      </span>
+                      <span className="text-xs text-[var(--ss-text-2)] leading-snug">
+                        Receive alerts &amp; pause payments
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(selectedRole === "guardian" || initialPairCode) && (
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-[var(--ss-surface-2)] border border-[var(--ss-border)] rounded-xl">
                   <button
                     type="button"
                     onClick={() => {
                       setMode("create");
                       setError(null);
                     }}
-                    className={`py-2.5 px-3 rounded-lg text-sm font-semibold transition-colors min-h-[44px] ${
+                    className={`py-2 px-2.5 rounded-lg text-xs sm:text-sm font-bold transition-colors min-h-[42px] whitespace-nowrap ${
                       mode === "create"
-                        ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
-                        : "text-slate-600 dark:text-slate-300"
+                        ? "bg-[var(--ss-primary)] text-white shadow-[0_0_16px_rgba(47,91,255,0.45)]"
+                        : "text-[var(--ss-text-2)] hover:text-[var(--ss-text)]"
                     }`}
                   >
                     Create new family
@@ -289,10 +373,10 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                       setMode("join");
                       setError(null);
                     }}
-                    className={`py-2.5 px-3 rounded-lg text-sm font-semibold transition-colors min-h-[44px] ${
+                    className={`py-2 px-2.5 rounded-lg text-xs sm:text-sm font-bold transition-colors min-h-[42px] whitespace-nowrap ${
                       mode === "join"
-                        ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
-                        : "text-slate-600 dark:text-slate-300"
+                        ? "bg-[var(--ss-primary)] text-white shadow-[0_0_16px_rgba(47,91,255,0.45)]"
+                        : "text-[var(--ss-text-2)] hover:text-[var(--ss-text)]"
                     }`}
                   >
                     Join with 6-digit code
@@ -303,18 +387,18 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               {error && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-[#d93025]/40 bg-[#d93025]/5 p-4 text-sm font-semibold text-[#d93025] dark:text-red-400"
+                  className="rounded-xl border border-[var(--ss-scam)]/45 bg-[var(--ss-scam)]/12 p-3.5 text-sm font-semibold text-[#FF8A95]"
                 >
                   {error}
                 </div>
               )}
 
               {mode === "create" ? (
-                <form onSubmit={handleDetailsContinue} className="space-y-5">
+                <form onSubmit={handleDetailsContinue} className="space-y-4">
                   <div>
                     <label
                       htmlFor="parent-name"
-                      className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
+                      className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5"
                     >
                       Parent's name
                     </label>
@@ -325,14 +409,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                       onChange={(e) => setParentName(e.target.value)}
                       required
                       placeholder="e.g. Lakshmi or Dad"
-                      className="w-full min-h-[52px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white focus:outline-none focus:border-[#1a73e8]"
+                      className="ss-input min-h-[48px] px-4 text-base"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="guardian-name"
-                      className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
+                      className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5"
                     >
                       Guardian's name
                     </label>
@@ -343,12 +427,12 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                       onChange={(e) => setGuardianName(e.target.value)}
                       required
                       placeholder="e.g. Karthik"
-                      className="w-full min-h-[52px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white focus:outline-none focus:border-[#1a73e8]"
+                      className="ss-input min-h-[48px] px-4 text-base"
                     />
                   </div>
 
                   <div>
-                    <p className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                    <p className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5">
                       Region
                     </p>
                     <div className="grid grid-cols-2 gap-2">
@@ -367,10 +451,8 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                               setGuardianPhone(`${REGION_CONFIG[code].phonePrefix} `);
                             }
                           }}
-                          className={`min-h-[48px] rounded-xl font-bold text-base border transition-colors ${
-                            region === code
-                              ? "bg-[#1a73e8] text-white border-[#1a73e8]"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+                          className={`min-h-[46px] text-sm font-bold whitespace-nowrap ${
+                            region === code ? "ss-btn-primary" : "ss-btn-ghost"
                           }`}
                         >
                           {REGION_CONFIG[code].label}
@@ -382,7 +464,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   <div>
                     <label
                       htmlFor="guardian-phone"
-                      className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
+                      className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5"
                     >
                       Guardian's phone ({REGION_CONFIG[region].phonePrefix})
                     </label>
@@ -397,24 +479,22 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                       required
                       placeholder={REGION_CONFIG[region].phonePlaceholder}
                       aria-invalid={Boolean(phoneError)}
-                      className={`w-full min-h-[52px] px-4 rounded-xl border bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white focus:outline-none ${
-                        phoneError
-                          ? "border-[#d93025] focus:border-[#d93025]"
-                          : "border-slate-300 dark:border-slate-700 focus:border-[#1a73e8]"
+                      className={`ss-input min-h-[48px] px-4 text-base ${
+                        phoneError ? "!border-[var(--ss-scam)]" : ""
                       }`}
                     />
                     {phoneError && (
-                      <p className="mt-1.5 text-sm font-semibold text-[#d93025] dark:text-red-400">
+                      <p className="mt-1.5 text-sm font-semibold text-[#FF8A95]">
                         {phoneError}
                       </p>
                     )}
                   </div>
 
                   <div>
-                    <p className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5">
+                    <p className="block text-sm font-semibold text-[var(--ss-text)] mb-1">
                       Voice language for parent
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
+                    <p className="text-xs text-[var(--ss-text-2)] mb-2">
                       The app interface stays in English; only spoken warnings and voice replies use this language.
                     </p>
                     <div className="grid grid-cols-3 gap-2">
@@ -423,10 +503,8 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                           key={code}
                           type="button"
                           onClick={() => onLanguageChange(code)}
-                          className={`min-h-[48px] rounded-xl font-bold text-base border transition-colors ${
-                            language === code
-                              ? "bg-[#1a73e8] text-white border-[#1a73e8]"
-                              : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+                          className={`min-h-[46px] px-2 text-sm font-bold whitespace-nowrap ${
+                            language === code ? "ss-btn-primary" : "ss-btn-ghost"
                           }`}
                         >
                           {t.voiceLanguageLabels[code]}
@@ -435,8 +513,8 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     </div>
                   </div>
 
-                  <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <Lock className="w-4 h-4 text-[#188038] shrink-0" />
+                  <p className="flex items-center gap-2 text-xs text-[var(--ss-text-2)]">
+                    <Lock className="w-4 h-4 text-[var(--ss-safe)] shrink-0" />
                     <span>Your family's data is private and secure.</span>
                   </p>
 
@@ -444,30 +522,30 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     <button
                       type="button"
                       onClick={onBack}
-                      className="min-h-[56px] px-5 rounded-2xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-base hover:bg-slate-50 dark:hover:bg-slate-800"
+                      className="min-h-[52px] px-4 ss-btn-ghost text-base"
                     >
                       Back
                     </button>
                     <button
                       type="submit"
                       disabled={loading}
-                      className="flex-1 min-h-[56px] rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] disabled:opacity-60 text-white text-lg font-bold transition-colors"
+                      className="flex-1 min-h-[52px] ss-btn-primary text-base"
                     >
                       {loading ? "Saving..." : "Continue"}
                     </button>
                   </div>
                 </form>
               ) : (
-                <form onSubmit={handleJoinCode} className="space-y-5">
+                <form onSubmit={handleJoinCode} className="space-y-4">
                   <div>
                     <label
                       htmlFor="pair-code"
-                      className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
+                      className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5"
                     >
                       6-digit family code from parent's phone
                     </label>
                     <div className="relative">
-                      <KeyRound className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                      <KeyRound className="w-5 h-5 text-[var(--ss-accent)] absolute left-4 top-1/2 -translate-y-1/2" />
                       <input
                         id="pair-code"
                         type="text"
@@ -477,7 +555,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                         onChange={(e) => setFamilyCodeInput(e.target.value.replace(/\D/g, ""))}
                         required
                         placeholder="123456"
-                        className="w-full min-h-[56px] pl-12 pr-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-2xl tracking-[0.2em] text-slate-900 dark:text-white focus:outline-none focus:border-[#1a73e8]"
+                        className="ss-input min-h-[54px] pl-12 pr-4 font-mono text-2xl tracking-[0.22em] tabular-nums"
                       />
                     </div>
                   </div>
@@ -485,7 +563,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                   <div>
                     <label
                       htmlFor="join-guardian-name"
-                      className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
+                      className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5"
                     >
                       Your name (Guardian)
                     </label>
@@ -496,14 +574,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                       onChange={(e) => setGuardianName(e.target.value)}
                       required
                       placeholder="e.g. Karthik"
-                      className="w-full min-h-[52px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white focus:outline-none focus:border-[#1a73e8]"
+                      className="ss-input min-h-[48px] px-4 text-base"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="join-guardian-phone"
-                      className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-1.5"
+                      className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5"
                     >
                       Your phone number (+91 or +1)
                     </label>
@@ -517,21 +595,19 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                       }}
                       required
                       placeholder="+91 98765 43210 or +1 (555) 234-5678"
-                      className={`w-full min-h-[52px] px-4 rounded-xl border bg-white dark:bg-slate-800 text-base text-slate-900 dark:text-white focus:outline-none ${
-                        phoneError
-                          ? "border-[#d93025]"
-                          : "border-slate-300 dark:border-slate-700 focus:border-[#1a73e8]"
+                      className={`ss-input min-h-[48px] px-4 text-base ${
+                        phoneError ? "!border-[var(--ss-scam)]" : ""
                       }`}
                     />
                     {phoneError && (
-                      <p className="mt-1.5 text-sm font-semibold text-[#d93025] dark:text-red-400">
+                      <p className="mt-1.5 text-sm font-semibold text-[#FF8A95]">
                         {phoneError}
                       </p>
                     )}
                   </div>
 
-                  <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <Lock className="w-4 h-4 text-[#188038] shrink-0" />
+                  <p className="flex items-center gap-2 text-xs text-[var(--ss-text-2)]">
+                    <Lock className="w-4 h-4 text-[var(--ss-safe)] shrink-0" />
                     <span>Your family's data is private and secure.</span>
                   </p>
 
@@ -539,14 +615,14 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     <button
                       type="button"
                       onClick={onBack}
-                      className="min-h-[56px] px-5 rounded-2xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-bold text-base hover:bg-slate-50 dark:hover:bg-slate-800"
+                      className="min-h-[52px] px-4 ss-btn-ghost text-base"
                     >
                       Back
                     </button>
                     <button
                       type="submit"
                       disabled={loading}
-                      className="flex-1 min-h-[56px] rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] disabled:opacity-60 text-white text-lg font-bold transition-colors"
+                      className="flex-1 min-h-[52px] ss-btn-primary text-base"
                     >
                       {loading ? "Pairing..." : "Continue"}
                     </button>
@@ -556,33 +632,49 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
             </>
           )}
 
-          {/* Step 2: Pair Devices (6-Digit Code + Copy + WhatsApp + QR Code) */}
+          {/* Step 2: Pair Devices (6-Digit Code in Individual Glass Boxes + White QR Tile) */}
           {step === 2 && createdCode && (
-            <div className="space-y-6 text-center">
+            <div className="space-y-5 text-center">
               <div className="space-y-1">
-                <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+                <h2 className="font-display text-xl font-bold text-[var(--ss-text)]">
                   Pair {guardianName || "Guardian"}'s device
                 </h2>
-                <p className="text-sm text-slate-600 dark:text-slate-300">
+                <p className="text-sm text-[var(--ss-text-2)]">
                   Have the guardian enter this 6-digit code or scan the QR code with their camera.
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-6 space-y-4">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <div className="space-y-3">
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--ss-text-2)]">
                   6-digit family code
                 </p>
-                <p className="font-mono text-4xl sm:text-5xl font-extrabold tracking-[0.22em] text-[#1a73e8] dark:text-blue-400 tabular-nums">
-                  {createdCode}
-                </p>
 
-                <div className="flex flex-wrap justify-center gap-3 pt-2">
+                {/* Individual Glass Digit Boxes */}
+                <div
+                  aria-label={`Family pairing code ${createdCode}`}
+                  className="grid grid-cols-6 gap-2"
+                >
+                  {pairingDigits.map((digit, idx) => (
+                    <div
+                      key={idx}
+                      className="h-14 rounded-xl bg-[#0B0E22]/85 border border-[rgba(135,185,219,0.3)] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_18px_rgba(47,91,255,0.22)] flex items-center justify-center font-mono text-2xl sm:text-3xl font-bold text-[var(--ss-text)] tabular-nums"
+                    >
+                      {digit}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap justify-center gap-2.5 pt-2">
                   <button
                     type="button"
                     onClick={() => void handleCopyCode()}
-                    className="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-sm font-bold flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="ss-btn-ghost min-h-[44px] px-4 text-sm"
                   >
-                    {copied ? <Check className="w-4 h-4 text-[#188038]" /> : <Copy className="w-4 h-4" />}
+                    {copied ? (
+                      <Check className="w-4 h-4 text-[var(--ss-safe)]" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
                     <span>{copied ? "Copied" : "Copy"}</span>
                   </button>
 
@@ -590,7 +682,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                     href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] px-4 rounded-xl bg-[#188038] hover:bg-[#146c2e] text-white text-sm font-bold flex items-center gap-2"
+                    className="ss-btn-safe min-h-[44px] px-4 text-sm"
                   >
                     <Share2 className="w-4 h-4" />
                     <span>Share via WhatsApp</span>
@@ -598,17 +690,18 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                 </div>
               </div>
 
+              {/* Scannable QR Code on White Rounded Tile */}
               {qrDataUrl && (
-                <div className="flex flex-col items-center gap-2">
-                  <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                <div className="flex flex-col items-center gap-2 pt-1">
+                  <div className="p-3.5 rounded-2xl bg-[#FFFFFF] shadow-[0_12px_32px_rgba(3,4,10,0.55)]">
                     <img
                       src={qrDataUrl}
                       alt={`QR code to pair family code ${createdCode}`}
-                      className="w-44 h-44"
+                      className="w-44 h-44 block"
                     />
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                    <QrCode className="w-4 h-4" />
+                  <p className="text-xs text-[var(--ss-text-2)] flex items-center gap-1.5">
+                    <QrCode className="w-4 h-4 text-[var(--ss-accent)]" />
                     <span>Scan to pair instantly</span>
                   </p>
                 </div>
@@ -617,7 +710,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="w-full min-h-[56px] rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] text-white text-lg font-bold transition-colors"
+                className="w-full min-h-[52px] ss-btn-primary text-base"
               >
                 Continue
               </button>
@@ -627,24 +720,24 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
           {/* Step 3: Done */}
           {step === 3 && createdFamilyId && (
             <div className="space-y-6 text-center py-2">
-              <div className="w-16 h-16 rounded-2xl bg-[#188038]/12 text-[#188038] dark:text-emerald-400 flex items-center justify-center mx-auto">
+              <div className="w-16 h-16 rounded-2xl bg-[var(--ss-safe)]/15 border border-[var(--ss-safe)]/35 text-[var(--ss-safe)] flex items-center justify-center mx-auto shadow-[0_0_24px_rgba(34,211,154,0.3)]">
                 <CheckCircle2 className="w-9 h-9" />
               </div>
               <div className="space-y-2">
-                <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                <h2 className="font-display text-2xl font-bold ss-gradient-text">
                   You're all set
                 </h2>
-                <p className="text-base text-slate-600 dark:text-slate-300">
+                <p className="text-base text-[var(--ss-text-2)]">
                   ScamShield is active for {parentName || "your parent"} and linked to{" "}
                   {guardianName || "your guardian"}.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => onComplete(createdFamilyId, initialRole)}
-                className="w-full min-h-[60px] rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xl font-bold transition-colors"
+                onClick={() => onComplete(createdFamilyId, selectedRole)}
+                className="w-full min-h-[56px] ss-btn-primary text-lg"
               >
-                {initialRole === "parent" ? "Open Parent Home" : "Open Guardian Alerts"}
+                {selectedRole === "parent" ? "Open Parent Home" : "Open Guardian Alerts"}
               </button>
             </div>
           )}

@@ -1,4 +1,5 @@
 // Slow 4G friendly client-side media compression and audio playback helpers
+import { auth } from "../firebase.ts";
 
 export async function compressImageToBase64(
   file: File,
@@ -55,15 +56,44 @@ export async function fileToBase64(file: File): Promise<{ base64: string; mimeTy
   return { base64, mimeType: file.type || "application/octet-stream" };
 }
 
-export async function fetchWithRetry(
+async function buildAuthorizedOptions(
   url: string,
   options: RequestInit,
+  forceRefresh = false
+): Promise<RequestInit> {
+  if (!url.startsWith("/api/") || url === "/api/health") {
+    return options;
+  }
+  const headers = new Headers(options.headers);
+  if (!headers.has("Authorization") || forceRefresh) {
+    const user = auth.currentUser;
+    if (user) {
+      const token = await user.getIdToken(forceRefresh);
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+  }
+  return { ...options, headers };
+}
+
+export async function fetchWithRetry(
+  url: string,
+  options: RequestInit = {},
   retries = 1
 ): Promise<Response> {
   let lastErr: unknown;
+  let refreshedOn401 = false;
+
   for (let i = 0; i <= retries; i++) {
     try {
-      const resp = await fetch(url, options);
+      const authedOptions = await buildAuthorizedOptions(url, options, false);
+      let resp = await fetch(url, authedOptions);
+
+      if (resp.status === 401 && !refreshedOn401 && auth.currentUser && url.startsWith("/api/")) {
+        refreshedOn401 = true;
+        const retryOptions = await buildAuthorizedOptions(url, options, true);
+        resp = await fetch(url, retryOptions);
+      }
+
       if (resp.status >= 500 && i < retries) {
         await new Promise((r) => setTimeout(r, 900));
         continue;

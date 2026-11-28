@@ -30,6 +30,7 @@ import {
   updateParentLiveState,
 } from "../services/firestoreService.ts";
 import { fetchWithRetry } from "../utils/media.ts";
+import { GlowShield, PulseRings } from "./ThemeVisuals.tsx";
 import { WhyScamShieldDecided } from "./WhyScamShieldDecided.tsx";
 
 interface PauseBeforePayModalProps {
@@ -220,33 +221,33 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="pause-confirm-title"
-        className="fixed inset-x-0 top-16 bottom-0 z-40 bg-slate-950 text-white overflow-y-auto"
+        className="fixed inset-x-0 top-16 bottom-0 z-40 bg-[#03040A]/96 backdrop-blur-xl text-[var(--ss-text)] overflow-y-auto"
       >
-        <div className="max-w-2xl mx-auto px-5 py-8 sm:py-12 min-h-full flex flex-col justify-between gap-6">
+        <div className="max-w-2xl mx-auto px-5 py-8 sm:py-12 min-h-full flex flex-col justify-between gap-6 ss-enter">
           <div className="space-y-6">
-            <div className="w-16 h-16 rounded-2xl bg-[#f9ab00] text-slate-950 flex items-center justify-center">
+            <div className="w-16 h-16 rounded-2xl bg-[var(--ss-warn)]/20 border border-[var(--ss-warn)]/50 text-[var(--ss-warn)] flex items-center justify-center shadow-[0_0_24px_rgba(255,176,32,0.3)]">
               <AlertTriangle className="w-9 h-9" />
             </div>
 
             <div className="space-y-3">
-              <p className="text-sm font-bold uppercase tracking-wider text-[#f9ab00]">
+              <p className="text-sm font-bold uppercase tracking-wider text-[var(--ss-warn)]">
                 Second Confirmation Required
               </p>
               <h1
                 id="pause-confirm-title"
-                className="font-display text-3xl sm:text-4xl font-extrabold leading-tight"
+                className="font-display text-3xl sm:text-4xl font-bold ss-gradient-text leading-tight"
               >
                 Are you sure you want to continue without speaking to {family.guardianName}?
               </h1>
-              <p className="text-xl text-slate-200 leading-relaxed">
+              <p className="text-xl text-[var(--ss-text-2)] leading-relaxed">
                 This request appears to ask for{" "}
-                <strong className="text-[#f9ab00]">{asksLabel}</strong> ({scamLabel}). Scammers
+                <strong className="text-[var(--ss-warn)]">{asksLabel}</strong> ({scamLabel}). Scammers
                 pressure people to act quickly before family can check.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-700 bg-slate-900 p-5 space-y-2 text-lg text-slate-200">
-              <p className="font-bold text-white">Before you continue:</p>
+            <div className="ss-card p-5 space-y-2 text-lg text-[var(--ss-text-2)]">
+              <p className="font-bold text-[var(--ss-text)]">Before you continue:</p>
               <p>• Never share an OTP, UPI PIN, or remote-access code with any caller.</p>
               <p>• Real police, banks, and couriers never demand instant payment to avoid arrest.</p>
             </div>
@@ -256,7 +257,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
             <button
               type="button"
               onClick={() => setConfirmContinueStep(false)}
-              className="w-full min-h-[68px] rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] text-white text-2xl font-extrabold flex items-center justify-center gap-3"
+              className="w-full min-h-[68px] ss-btn-primary text-2xl"
             >
               <PhoneCall className="w-7 h-7" />
               <span>Go back and call {family.guardianName}</span>
@@ -266,7 +267,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
               type="button"
               disabled={continuingAnyway}
               onClick={() => void handleConfirmContinueAnyway()}
-              className="w-full min-h-[60px] rounded-2xl border-2 border-slate-500 hover:bg-slate-800 text-slate-100 text-xl font-bold flex items-center justify-center gap-2"
+              className="w-full min-h-[60px] ss-btn-ghost text-xl"
             >
               {continuingAnyway && <Loader2 className="w-5 h-5 animate-spin" />}
               <span>Yes, I understand the risk — continue anyway</span>
@@ -282,40 +283,42 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="pause-before-pay-heading"
-      className={`fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto transition-colors ${
+      className={`fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto transition-colors text-[var(--ss-text)] ${
         decision === "hold_scam"
-          ? "bg-[#d93025] text-white"
+          ? "bg-gradient-to-b from-[#3A0913] via-[#21050B] to-[#03040A]"
           : decision === "safe"
-            ? "bg-[#188038] text-white"
-            : "bg-slate-950 text-white"
+            ? "bg-gradient-to-b from-[#082E22] via-[#061C16] to-[#03040A]"
+            : "bg-gradient-to-b from-[#17120A] via-[#0B0E22] to-[#03040A]"
       }`}
     >
-      <div className="max-w-2xl mx-auto px-5 py-7 sm:py-10 min-h-full flex flex-col justify-between gap-6">
+      <div className="max-w-2xl mx-auto px-5 py-7 sm:py-10 min-h-full flex flex-col justify-between gap-6 ss-enter">
         <div className="space-y-6">
           {/* Calm-but-firm top status icon + headline */}
           <div className="flex items-start gap-4">
-            <div
-              className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 ${
-                decision === "hold_scam"
-                  ? "bg-white text-[#d93025]"
-                  : decision === "safe"
-                    ? "bg-white text-[#188038]"
-                    : "bg-[#f9ab00] text-slate-950"
-              }`}
-            >
-              {decision === "hold_scam" ? (
-                <ShieldAlert className="w-10 h-10" />
-              ) : decision === "safe" ? (
-                <ShieldCheck className="w-10 h-10" />
-              ) : (
-                <Hand className="w-10 h-10" />
-              )}
+            <div className="relative flex items-center justify-center w-20 h-20 shrink-0">
+              <PulseRings
+                color={
+                  decision === "hold_scam" ? "red" : decision === "safe" ? "green" : "amber"
+                }
+                size={84}
+              />
+              <GlowShield
+                color={
+                  decision === "hold_scam" ? "red" : decision === "safe" ? "green" : "amber"
+                }
+                size={64}
+                className="relative z-10"
+              />
             </div>
 
             <div className="space-y-2">
               <p
-                className={`text-sm font-extrabold uppercase tracking-wider ${
-                  decision === "waiting" ? "text-[#f9ab00]" : "text-white/90"
+                className={`text-sm font-bold uppercase tracking-wider ${
+                  decision === "hold_scam"
+                    ? "text-[#FF7A87]"
+                    : decision === "safe"
+                      ? "text-[var(--ss-safe)]"
+                      : "text-[var(--ss-warn)]"
                 }`}
               >
                 {decision === "hold_scam"
@@ -326,7 +329,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
               </p>
               <h1
                 id="pause-before-pay-heading"
-                className="font-display text-3xl sm:text-4xl font-extrabold leading-tight"
+                className="font-display text-3xl sm:text-4xl font-bold text-[#F2F5FF] leading-tight"
               >
                 {decision === "hold_scam"
                   ? `Do not pay. ${family.guardianName} confirmed this is a scam.`
@@ -342,18 +345,18 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
             <div
               role="status"
               aria-live="polite"
-              className="rounded-2xl border border-[#f9ab00]/50 bg-[#f9ab00]/15 px-5 py-4 flex flex-wrap items-center justify-between gap-3"
+              className="ss-card border-[var(--ss-warn)]/50 bg-[var(--ss-warn)]/12 px-5 py-4 flex flex-wrap items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3">
                 <span
                   aria-hidden="true"
-                  className="w-3.5 h-3.5 rounded-full bg-[#f9ab00] animate-pulse shrink-0"
+                  className="w-3.5 h-3.5 rounded-full bg-[var(--ss-warn)] animate-pulse shrink-0 shadow-[0_0_12px_#FFB020]"
                 />
-                <span className="text-xl font-bold text-amber-100">
+                <span className="text-xl font-bold text-[#FFE3A3]">
                   Waiting for {family.guardianName}…
                 </span>
               </div>
-              <span className="text-base font-semibold text-amber-200 tabular-nums flex items-center gap-1.5">
+              <span className="font-mono text-base font-bold text-[var(--ss-warn)] tabular-nums flex items-center gap-1.5">
                 <Clock className="w-4 h-4" />
                 <span>{formatMinSec(elapsedSec)}</span>
               </span>
@@ -362,31 +365,33 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
 
           {/* Key Detection Summary */}
           <div
-            className={`rounded-2xl p-5 space-y-3 ${
-              decision === "waiting"
-                ? "bg-slate-900 border border-slate-700"
-                : "bg-black/20 border border-white/25"
+            className={`ss-card p-5 space-y-3 ${
+              decision === "hold_scam"
+                ? "border-[var(--ss-scam)]/45"
+                : decision === "safe"
+                  ? "border-[var(--ss-safe)]/45"
+                  : "border-[var(--ss-border)]"
             }`}
           >
             <div className="grid sm:grid-cols-2 gap-3 text-lg">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider opacity-75">
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--ss-text-2)]">
                   Detected risk
                 </p>
-                <p className="font-extrabold">{scamLabel}</p>
+                <p className="font-bold text-[var(--ss-text)]">{scamLabel}</p>
               </div>
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider opacity-75">
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--ss-text-2)]">
                   What was asked for
                 </p>
-                <p className="font-extrabold">{asksLabel}</p>
+                <p className="font-bold text-[var(--ss-text)]">{asksLabel}</p>
               </div>
               {alert.amountInr > 0 && (
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider opacity-75">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[var(--ss-text-2)]">
                     Amount mentioned
                   </p>
-                  <p className="font-extrabold tabular-nums">
+                  <p className="font-mono font-bold text-[#FF7A87] tabular-nums">
                     {formatRegionAmount(alert.amountInr, family.region)}
                   </p>
                 </div>
@@ -394,7 +399,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
             </div>
 
             {alert.evidenceQuote && (
-              <p className="text-base opacity-90 pt-2 border-t border-white/15 leading-relaxed">
+              <p className="text-base text-[var(--ss-text-2)] pt-2 border-t border-[var(--ss-border)] leading-relaxed">
                 “{alert.evidenceQuote}”
               </p>
             )}
@@ -419,42 +424,43 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
 
           {/* Cybercrime Report Draft Panel when Guardian confirms HOLD — scam */}
           {decision === "hold_scam" && (
-            <div className="rounded-2xl bg-white text-slate-900 p-5 sm:p-6 space-y-4">
+            <div className="ss-card p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-xl font-extrabold flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-[#1a73e8]" />
+                <h2 className="font-display text-xl font-bold text-[var(--ss-text)] flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-[var(--ss-accent)]" />
                   <span>{regionCfg.draftHeading}</span>
                 </h2>
-                <span className="text-xs font-extrabold uppercase text-[#d93025]">
+                <span className="ss-chip text-xs text-[#FF7A87] border-[var(--ss-scam)]/40 uppercase">
                   Draft — review before filing
                 </span>
               </div>
 
               {draftError && (
-                <p className="text-sm font-bold text-[#d93025]">{draftError}</p>
+                <p className="text-sm font-bold text-[#FF7A87]">{draftError}</p>
               )}
 
               {activeDraft ? (
                 <div className="space-y-3">
-                  <p className="text-base font-bold text-slate-900">{activeDraft.title}</p>
-                  <p className="text-base text-slate-700 leading-relaxed">
+                  <p className="text-base font-bold text-[var(--ss-text)]">{activeDraft.title}</p>
+                  <p className="text-base text-[var(--ss-text-2)] leading-relaxed">
                     {activeDraft.incidentSummary}
                   </p>
                   {activeDraft.timeline.length > 0 && (
-                    <ul className="list-disc pl-5 text-sm text-slate-700 space-y-1">
+                    <ul className="list-disc pl-5 text-sm text-[var(--ss-text-2)] space-y-1">
                       {activeDraft.timeline.map((item, idx) => (
                         <li key={idx}>{item}</li>
                       ))}
                     </ul>
                   )}
-                  <p className="text-sm text-slate-700">
-                    <strong>Suspected details:</strong> {activeDraft.suspectedEntities}
+                  <p className="text-sm text-[var(--ss-text-2)]">
+                    <strong className="text-[var(--ss-text)]">Suspected details:</strong>{" "}
+                    {activeDraft.suspectedEntities}
                   </p>
                   <div className="flex flex-wrap gap-3 pt-1">
                     <button
                       type="button"
                       onClick={() => void handleCopyDraft()}
-                      className="min-h-[48px] px-4 rounded-xl bg-slate-900 text-white text-base font-bold flex items-center gap-2"
+                      className="ss-btn-ghost min-h-[48px] px-4 text-base"
                     >
                       <Copy className="w-4 h-4" />
                       <span>Copy draft</span>
@@ -463,7 +469,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
                       href={regionCfg.reportPortalUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[48px] px-4 rounded-xl bg-[#1a73e8] text-white text-base font-bold inline-flex items-center gap-2"
+                      className="ss-btn-primary min-h-[48px] px-4 text-base"
                     >
                       <ExternalLink className="w-4 h-4" />
                       <span>{regionCfg.reportButtonLabel}</span>
@@ -472,7 +478,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-base text-slate-700">
+                  <p className="text-base text-[var(--ss-text-2)]">
                     Prepare a ready-to-review report draft for your family ({regionCfg.reportPortalName}). ScamShield never files
                     any report automatically.
                   </p>
@@ -480,7 +486,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
                     type="button"
                     disabled={draftLoading}
                     onClick={() => void handleGenerateReportDraft()}
-                    className="w-full min-h-[56px] px-5 rounded-xl bg-[#1a73e8] hover:bg-[#1557b0] disabled:opacity-60 text-white text-lg font-extrabold flex items-center justify-center gap-2"
+                    className="w-full min-h-[56px] ss-btn-primary text-lg"
                   >
                     {draftLoading ? (
                       <Loader2 className="w-5 h-5 animate-spin" />
@@ -501,11 +507,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
             <>
               <a
                 href={`tel:${family.guardianPhone}`}
-                className={`w-full min-h-[72px] rounded-2xl text-2xl font-extrabold flex items-center justify-center gap-3 shadow-sm ${
-                  decision === "hold_scam"
-                    ? "bg-slate-950 hover:bg-slate-900 text-white"
-                    : "bg-[#1a73e8] hover:bg-[#1557b0] text-white"
-                }`}
+                className="w-full min-h-[72px] ss-btn-primary text-2xl"
               >
                 <PhoneCall className="w-7 h-7 shrink-0" />
                 <span>Call {family.guardianName}</span>
@@ -515,11 +517,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
                 href={regionCfg.helplineHref}
                 target={regionCfg.helplineIsExternal ? "_blank" : undefined}
                 rel={regionCfg.helplineIsExternal ? "noopener noreferrer" : undefined}
-                className={`w-full min-h-[68px] rounded-2xl text-2xl font-extrabold flex items-center justify-center gap-3 ${
-                  decision === "hold_scam"
-                    ? "bg-white hover:bg-red-50 text-[#d93025]"
-                    : "bg-[#d93025] hover:bg-[#b72219] text-white"
-                }`}
+                className="w-full min-h-[68px] ss-btn-danger text-2xl"
               >
                 {regionCfg.helplineIsExternal ? (
                   <ExternalLink className="w-7 h-7 shrink-0" />
@@ -535,7 +533,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
             <button
               type="button"
               onClick={handleDismissPause}
-              className="w-full min-h-[72px] rounded-2xl bg-white hover:bg-emerald-50 text-[#188038] text-2xl font-extrabold flex items-center justify-center gap-3"
+              className="w-full min-h-[72px] ss-btn-safe text-2xl"
             >
               <CheckCircle2 className="w-7 h-7 shrink-0" />
               <span>Continue</span>
@@ -546,7 +544,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
             <button
               type="button"
               onClick={handleDismissPause}
-              className="w-full min-h-[56px] rounded-2xl border-2 border-white/60 hover:bg-white/10 text-white text-xl font-bold"
+              className="w-full min-h-[56px] ss-btn-ghost text-xl"
             >
               I won't pay — close screen
             </button>
@@ -558,12 +556,12 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmContinueStep(true)}
-                  className="w-full min-h-[56px] rounded-2xl border-2 border-slate-500 hover:bg-slate-800 text-slate-100 text-xl font-bold"
+                  className="w-full min-h-[56px] ss-btn-ghost text-xl"
                 >
                   Continue anyway
                 </button>
               ) : (
-                <p className="text-sm text-slate-400 tabular-nums">
+                <p className="text-sm text-[var(--ss-text-2)] font-mono tabular-nums">
                   No response yet? “Continue anyway” unlocks in {formatMinSec(remainingSec)} (after
                   10 minutes) so you are never trapped.
                 </p>
@@ -571,7 +569,7 @@ export const PauseBeforePayModal: React.FC<PauseBeforePayModalProps> = ({
             </div>
           )}
 
-          <p className="text-xs text-center opacity-75 pt-1">
+          <p className="text-xs text-center text-[var(--ss-text-2)] pt-1">
             ScamShield never sends money, never contacts callers, and never files reports
             automatically.
           </p>

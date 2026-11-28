@@ -1,21 +1,21 @@
 import React from "react";
 import {
   ArrowRight,
+  ExternalLink,
   MessageSquareWarning,
-  Moon,
   PhoneCall,
-  ShieldCheck,
-  Sun,
+  PhoneOff,
+  ShieldAlert,
   Users,
+  Volume2,
 } from "lucide-react";
 import type { AppLanguage } from "../../shared/constants.ts";
 import { getStrings } from "../i18n/translations.ts";
 import { PWAInstallButton } from "./PWAInstall.tsx";
+import { GlowShield, PulseRings, SpaceBackground } from "./ThemeVisuals.tsx";
 
 interface LandingScreenProps {
   language: AppLanguage;
-  theme: "light" | "dark";
-  onToggleTheme: () => void;
   onStartRole: (role: "parent" | "guardian") => void;
   onViewImpact: () => void;
   isSignedIn: boolean;
@@ -23,83 +23,172 @@ interface LandingScreenProps {
 
 export const LandingScreen: React.FC<LandingScreenProps> = ({
   language,
-  theme,
-  onToggleTheme,
   onStartRole,
   onViewImpact,
   isSignedIn,
 }) => {
   const t = getStrings(language);
 
+  // Preserve exact heroTitle copy while styling the opening words slightly dimmer for a two-tone headline
+  const titleWords = t.heroTitle.trim().split(/\s+/);
+  const dimPart = titleWords.length > 2 ? titleWords.slice(0, 2).join(" ") : "";
+  const brightPart = titleWords.length > 2 ? titleWords.slice(2).join(" ") : t.heroTitle;
+
+  const stats = [
+    {
+      figure: "₹22,495 Cr",
+      detail: "lost to cyber fraud reported in India in 2025",
+      source: "Ministry of Home Affairs",
+      fullLabel: t.stat1,
+      accent: "text-[var(--ss-text)]",
+    },
+    {
+      figure: "1,03,488",
+      detail: "senior citizens reported cyber fraud in 2025",
+      source: "MHA, Rajya Sabha",
+      fullLabel: t.stat2,
+      accent: "text-[#FF7A87]",
+    },
+    {
+      figure: "₹4,005 Cr",
+      detail: "reported lost by senior citizens in 2025",
+      source: "MHA, Rajya Sabha",
+      fullLabel: t.stat2,
+      accent: "text-[var(--ss-accent)]",
+    },
+  ];
+
+  const steps = [
+    {
+      num: "01",
+      title: t.step1Title,
+      desc: t.step1Desc,
+      icon: MessageSquareWarning,
+      iconTone:
+        "bg-[var(--ss-scam)]/15 border-[var(--ss-scam)]/35 text-[var(--ss-scam)]",
+    },
+    {
+      num: "02",
+      title: t.step2Title,
+      desc: t.step2Desc,
+      icon: PhoneCall,
+      iconTone:
+        "bg-[var(--ss-primary)]/20 border-[var(--ss-primary)]/45 text-[var(--ss-accent)]",
+    },
+    {
+      num: "03",
+      title: t.step3Title,
+      desc: t.step3Desc,
+      icon: Users,
+      iconTone:
+        "bg-[var(--ss-safe)]/15 border-[var(--ss-safe)]/35 text-[var(--ss-safe)]",
+    },
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
-      {/* Top Bar */}
-      <header className="border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1a73e8] to-[#0d47a1] flex items-center justify-center text-white shadow-xs">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <span className="font-display text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+    <div className="min-h-screen relative text-[var(--ss-text)] flex flex-col">
+      <SpaceBackground variant="hero" />
+
+      {/* Transparent Glass Top Bar (3-zone contract) */}
+      <header className="ss-glass-bar border-b sticky top-0 z-30">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
+          <a
+            href="#top"
+            className="flex items-center gap-2.5 whitespace-nowrap shrink-0"
+          >
+            <GlowShield color="blue" size={32} animate={false} />
+            <span className="font-display text-lg font-bold tracking-tight text-[var(--ss-text)]">
               ScamShield
             </span>
-          </div>
+          </a>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              className="min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-[#1a73e8]"
+          <nav
+            aria-label="Landing sections"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-[var(--ss-text-2)]"
+          >
+            <a
+              href="#stats"
+              className="hover:text-[var(--ss-text)] transition-colors whitespace-nowrap shrink-0"
             >
-              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
+              Why it matters
+            </a>
+            <a
+              href="#how-it-works"
+              className="hover:text-[var(--ss-text)] transition-colors whitespace-nowrap shrink-0"
+            >
+              How it works
+            </a>
+            <a
+              href="#live-demo"
+              className="hover:text-[var(--ss-text)] transition-colors whitespace-nowrap shrink-0"
+            >
+              Live Call Guard
+            </a>
+            {isSignedIn && (
+              <button
+                type="button"
+                onClick={onViewImpact}
+                className="hover:text-[var(--ss-text)] transition-colors whitespace-nowrap shrink-0"
+              >
+                Impact
+              </button>
+            )}
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton compact />
           </div>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-16">
-        <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-          <div className="lg:col-span-7 flex flex-col justify-center">
-            <p className="text-sm font-semibold text-[#1a73e8] dark:text-blue-400 mb-3">
-              {t.tagline}
-            </p>
-            <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-extrabold text-slate-900 dark:text-white leading-[1.15] mb-5 text-balance">
-              {t.heroTitle}
+      <main id="top" className="relative z-10 flex-1">
+        {/* Full-Height Centered Hero */}
+        <section className="relative min-h-[calc(100vh-4rem)] flex flex-col items-center justify-between pt-12 sm:pt-16 pb-10 px-4 sm:px-6 overflow-hidden">
+          <div className="max-w-4xl mx-auto text-center flex flex-col items-center ss-enter">
+            {/* Eyebrow chip */}
+            <div className="ss-chip mb-6 text-[var(--ss-accent)] border-[rgba(135,185,219,0.28)]">
+              <span>{t.tagline}</span>
+            </div>
+
+            {/* Two-tone Sora Hero Headline */}
+            <h1 className="font-display text-[36px] sm:text-[52px] lg:text-[62px] font-bold leading-[1.08] tracking-[-0.025em] mb-5 text-balance">
+              {dimPart && (
+                <span className="text-[#A9B6D3]">{dimPart} </span>
+              )}
+              <span className="ss-gradient-text">{brightPart}</span>
             </h1>
-            <p className="text-lg sm:text-xl text-slate-700 dark:text-slate-300 leading-relaxed mb-8 max-w-2xl">
+
+            {/* Subtitle max 560px */}
+            <p className="text-base sm:text-lg text-[var(--ss-text-2)] leading-relaxed max-w-[560px] mx-auto mb-8">
               {t.heroSub}
             </p>
 
-            {/* Primary Dual CTAs */}
-            <div className="flex flex-col sm:flex-row gap-4 mb-6">
+            {/* Centered Dual CTAs */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => onStartRole("parent")}
-                className="min-h-[64px] px-7 py-4 rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xl font-bold flex items-center justify-center gap-3 transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a73e8]"
+                className="min-h-[56px] px-7 py-3.5 ss-btn-primary text-lg whitespace-nowrap"
               >
                 <span>{t.iAmParent}</span>
-                <ArrowRight className="w-6 h-6 shrink-0" />
+                <ArrowRight className="w-5 h-5 shrink-0" />
               </button>
               <button
                 type="button"
                 onClick={() => onStartRole("guardian")}
-                className="min-h-[64px] px-7 py-4 rounded-2xl border-2 border-[#1a73e8] bg-white dark:bg-slate-900 hover:bg-[#1a73e8]/5 dark:hover:bg-[#1a73e8]/15 text-[#1a73e8] dark:text-blue-400 text-xl font-bold flex items-center justify-center gap-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a73e8]"
+                className="min-h-[56px] px-7 py-3.5 ss-btn-ghost text-lg whitespace-nowrap"
               >
                 <span>{t.protectMyParent}</span>
-                <Users className="w-6 h-6 shrink-0" />
+                <Users className="w-5 h-5 shrink-0 text-[var(--ss-accent)]" />
               </button>
             </div>
 
             {isSignedIn && (
-              <div className="flex items-center gap-4 text-sm text-slate-600 dark:text-slate-400">
+              <div className="mt-4">
                 <button
                   type="button"
                   onClick={onViewImpact}
-                  className="font-semibold text-[#1a73e8] dark:text-blue-400 hover:underline min-h-[40px]"
+                  className="text-sm font-semibold text-[var(--ss-accent)] hover:text-[var(--ss-text)] hover:underline min-h-[40px]"
                 >
                   View live community impact →
                 </button>
@@ -107,127 +196,278 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
             )}
           </div>
 
-          {/* Warm Family Protection Illustration in pure CSS/SVG */}
-          <div className="lg:col-span-5 flex items-center justify-center">
-            <div className="w-full h-full min-h-[320px] rounded-2xl bg-gradient-to-br from-[#1a73e8] via-[#1565c0] to-[#0d47a1] p-6 sm:p-8 flex flex-col justify-between text-white relative overflow-hidden shadow-sm">
-              <svg
-                viewBox="0 0 420 300"
-                className="w-full h-auto"
-                role="img"
-                aria-label="Illustration of ScamShield protecting an elderly parent while alerting their guardian"
-              >
-                <circle cx="340" cy="60" r="90" fill="#ffffff" fillOpacity="0.08" />
-                <circle cx="80" cy="240" r="110" fill="#ffffff" fillOpacity="0.07" />
-
-                <path
-                  d="M125 145 Q210 65 295 145"
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeWidth="4"
-                  strokeDasharray="8 6"
-                  strokeOpacity="0.85"
-                />
-
-                <g transform="translate(174, 48)">
-                  <path
-                    d="M36 4 L68 17 V42 C68 63 54 82 36 88 C18 82 4 63 4 42 V17 Z"
-                    fill="#ffffff"
-                  />
-                  <path
-                    d="M25 46 L33 54 L49 36"
-                    fill="none"
-                    stroke="#188038"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </g>
-
-                {/* Parent Figure */}
-                <g transform="translate(52, 130)">
-                  <path d="M12 135 C12 95 96 95 96 135 Z" fill="#f9ab00" />
-                  <path d="M24 135 C30 105 68 98 88 135 Z" fill="#fef08a" fillOpacity="0.4" />
-                  <circle cx="54" cy="62" r="24" fill="#fde68a" />
-                  <circle cx="34" cy="48" r="12" fill="#e2e8f0" />
-                  <path d="M32 56 C35 38 73 38 76 56 C64 48 44 48 32 56 Z" fill="#e2e8f0" />
-                  <circle cx="54" cy="56" r="2.2" fill="#d93025" />
-                  <path d="M47 71 Q54 77 61 71" fill="none" stroke="#1e293b" strokeWidth="2.5" strokeLinecap="round" />
-                  <rect x="74" y="88" width="24" height="38" rx="5" fill="#0f172a" stroke="#ffffff" strokeWidth="2" />
-                  <circle cx="86" cy="107" r="6" fill="#188038" />
-                </g>
-
-                {/* Guardian Figure */}
-                <g transform="translate(262, 130)">
-                  <path d="M12 135 C12 95 96 95 96 135 Z" fill="#e0f2fe" />
-                  <circle cx="54" cy="62" r="23" fill="#fde68a" />
-                  <path d="M33 54 C36 35 72 35 75 54 Z" fill="#1e293b" />
-                  <path d="M47 70 Q54 76 61 70" fill="none" stroke="#1e293b" strokeWidth="2.5" strokeLinecap="round" />
-                  <rect x="10" y="88" width="24" height="38" rx="5" fill="#0f172a" stroke="#ffffff" strokeWidth="2" />
-                  <rect x="15" y="96" width="14" height="8" rx="2" fill="#f9ab00" />
-                  <rect x="15" y="108" width="14" height="4" rx="2" fill="#ffffff" />
-                </g>
-              </svg>
-
-              <div className="bg-white/14 backdrop-blur-xs rounded-2xl p-4 border border-white/20">
-                <p className="text-base font-semibold">
-                  “This is a scam call. Do not send money. Hang up now.”
-                </p>
-                <p className="text-sm text-blue-100 mt-1">
-                  Real-time voice warning + instant guardian alert
-                </p>
-              </div>
+          {/* Large Blue GlowShield resting on the glowing planet horizon */}
+          <div className="relative w-full max-w-5xl mx-auto mt-12 sm:mt-16 pt-6 pb-8 flex flex-col items-center justify-end">
+            {/* Local glowing horizon rim arc directly beneath the shield */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-0 w-[130%] max-w-[1040px] h-28 overflow-hidden"
+            >
+              <div
+                className="w-full h-[340px] rounded-[50%] mx-auto"
+                style={{
+                  background:
+                    "radial-gradient(ellipse at 50% 0%, rgba(47, 91, 255, 0.32) 0%, rgba(5, 18, 91, 0.45) 36%, transparent 70%)",
+                  borderTop: "1.5px solid rgba(135, 185, 219, 0.55)",
+                  boxShadow: "0 -12px 42px rgba(47, 91, 255, 0.55)",
+                }}
+              />
             </div>
-          </div>
-        </div>
 
-        {/* Official Reported Cyber Fraud Statistics */}
-        <section className="mt-12 pt-10 border-t border-slate-200 dark:border-slate-800">
-          <div className="grid md:grid-cols-2 gap-5">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
-              <p className="font-display text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white leading-snug tabular-nums">
-                {t.stat1}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
-              <p className="font-display text-lg sm:text-xl font-extrabold text-[#d93025] dark:text-red-400 leading-snug tabular-nums">
-                {t.stat2}
-              </p>
+            <div className="relative z-10 flex items-center justify-center mb-3">
+              <div
+                aria-hidden="true"
+                className="absolute w-44 h-44 rounded-full blur-3xl opacity-55"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(47, 91, 255, 0.65) 0%, transparent 72%)",
+                }}
+              />
+              <GlowShield color="blue" size={120} className="relative z-10" />
             </div>
           </div>
         </section>
 
-        {/* How It Works — 3 Steps */}
-        <section className="mt-12 pt-10 border-t border-slate-200 dark:border-slate-800">
-          <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white mb-6">
-            How it works
-          </h2>
-          <div className="grid md:grid-cols-3 gap-6">
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-6 bg-white dark:bg-slate-900">
-              <div className="w-11 h-11 rounded-xl bg-[#d93025]/10 text-[#d93025] dark:text-red-400 flex items-center justify-center mb-4">
-                <MessageSquareWarning className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">{t.step1Title}</h3>
-              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">{t.step1Desc}</p>
-            </div>
+        {/* Stats Row: Three .ss-card tiles with JetBrains Mono numbers */}
+        <section
+          id="stats"
+          aria-label="Official cyber fraud statistics"
+          className="max-w-6xl mx-auto px-4 sm:px-6 py-14 border-t border-[var(--ss-border)] ss-enter"
+        >
+          <div className="grid md:grid-cols-3 gap-5">
+            {stats.map((item) => (
+              <article
+                key={item.figure}
+                aria-label={item.fullLabel}
+                className="ss-card p-6 sm:p-7 flex flex-col justify-between gap-4"
+              >
+                <div>
+                  <p
+                    className={`font-mono text-3xl sm:text-4xl font-bold tracking-tight tabular-nums ${item.accent}`}
+                  >
+                    {item.figure}
+                  </p>
+                  <p className="text-base font-medium text-[var(--ss-text)] mt-2.5 leading-snug">
+                    {item.detail}
+                  </p>
+                </div>
+                <p className="text-xs text-[var(--ss-text-2)] pt-3 border-t border-[var(--ss-border)]">
+                  Source: {item.source}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
 
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-6 bg-white dark:bg-slate-900">
-              <div className="w-11 h-11 rounded-xl bg-[#1a73e8]/10 text-[#1a73e8] dark:text-blue-400 flex items-center justify-center mb-4">
-                <PhoneCall className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">{t.step2Title}</h3>
-              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">{t.step2Desc}</p>
-            </div>
+        {/* How It Works: Three .ss-card steps connected by a thin glowing line */}
+        <section
+          id="how-it-works"
+          className="max-w-6xl mx-auto px-4 sm:px-6 py-14 border-t border-[var(--ss-border)] ss-enter"
+        >
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold ss-gradient-text">
+              How it works
+            </h2>
+          </div>
 
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 p-6 bg-white dark:bg-slate-900">
-              <div className="w-11 h-11 rounded-xl bg-[#188038]/10 text-[#188038] dark:text-emerald-400 flex items-center justify-center mb-4">
-                <Users className="w-6 h-6" />
+          <div className="relative">
+            {/* Thin glowing connecting line on desktop */}
+            <div
+              aria-hidden="true"
+              className="hidden md:block pointer-events-none absolute top-11 left-[14%] right-[14%] h-[2px]"
+              style={{
+                background:
+                  "linear-gradient(90deg, rgba(255,77,94,0.45) 0%, rgba(47,91,255,0.85) 50%, rgba(34,211,154,0.55) 100%)",
+                boxShadow: "0 0 18px rgba(47, 91, 255, 0.7)",
+              }}
+            />
+
+            <div className="grid md:grid-cols-3 gap-6 relative z-10">
+              {steps.map((step) => {
+                const StepIcon = step.icon;
+                return (
+                  <div key={step.num} className="ss-card p-6 sm:p-7 flex flex-col gap-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="inline-flex items-center justify-center w-10 h-10 rounded-full font-mono text-sm font-bold text-white bg-gradient-to-br from-[#2F5BFF] to-[#0324DF] border border-[#87B9DB]/40 shadow-[0_0_20px_rgba(47,91,255,0.65)] tabular-nums">
+                        {step.num}
+                      </span>
+                      <div
+                        className={`w-9 h-9 rounded-xl border flex items-center justify-center ${step.iconTone}`}
+                      >
+                        <StepIcon className="w-4 h-4" />
+                      </div>
+                    </div>
+                    <h3 className="font-display text-lg sm:text-xl font-bold text-[var(--ss-text)]">
+                      {step.title}
+                    </h3>
+                    <p className="text-sm sm:text-base text-[var(--ss-text-2)] leading-relaxed">
+                      {step.desc}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* Live-Demo Strip: Glass phone frame showing the red warning state with PulseRings */}
+        <section
+          id="live-demo"
+          aria-label="Live Call Guard warning preview"
+          className="max-w-6xl mx-auto px-4 sm:px-6 py-16 border-t border-[var(--ss-border)] ss-enter"
+        >
+          <div className="ss-card p-6 sm:p-10 lg:p-12 overflow-hidden relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-24 top-1/2 -translate-y-1/2 w-96 h-96 rounded-full blur-3xl opacity-35"
+              style={{
+                background:
+                  "radial-gradient(circle, rgba(255, 77, 94, 0.55) 0%, transparent 70%)",
+              }}
+            />
+
+            <div className="grid lg:grid-cols-12 gap-10 items-center relative z-10">
+              <div className="lg:col-span-6 space-y-5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#FF7A87]">
+                  Live Call Guard · Speakerphone Protection
+                </p>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold ss-gradient-text leading-tight">
+                  Instant spoken warning before any money moves
+                </h2>
+                <p className="text-base text-[var(--ss-text-2)] leading-relaxed">
+                  {t.heroSub}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--ss-text-2)] pt-1">
+                  <span className="text-[var(--ss-text)] font-semibold">Tamil · Hindi · English</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Pause before pay</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Call audio never stored</span>
+                </div>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => onStartRole("parent")}
+                    className="ss-btn-primary min-h-[52px] px-6 text-base whitespace-nowrap"
+                  >
+                    <span>{t.iAmParent}</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </button>
+                </div>
               </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">{t.step3Title}</h3>
-              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">{t.step3Desc}</p>
+
+              {/* Glass Phone Frame with PulseRings behind it */}
+              <div className="lg:col-span-6 flex items-center justify-center py-6">
+                <div className="relative flex items-center justify-center">
+                  <PulseRings color="red" size={290} />
+
+                  <div className="relative z-10 w-[290px] sm:w-[320px] rounded-[36px] p-3 bg-[#0B0E22]/90 border border-[rgba(255,77,94,0.48)] backdrop-blur-xl shadow-[0_0_54px_rgba(255,77,94,0.34),inset_0_1px_0_rgba(255,255,255,0.16)]">
+                    {/* Top speaker notch */}
+                    <div
+                      aria-hidden="true"
+                      className="w-20 h-1.5 rounded-full bg-[#F2F5FF]/20 mx-auto mb-3"
+                    />
+
+                    {/* Inner red alert display */}
+                    <div className="rounded-[26px] p-5 bg-[linear-gradient(165deg,rgba(148,18,36,0.94)_0%,rgba(44,6,14,0.98)_100%)] border border-[#FF4D5E]/55 text-center space-y-4">
+                      <div className="flex items-center justify-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#FFD1D6]">
+                        <ShieldAlert className="w-4 h-4 text-[#FF4D5E]" />
+                        <span>Scam Call Warning</span>
+                      </div>
+
+                      <div className="flex justify-center">
+                        <GlowShield color="red" size={64} animate={false} />
+                      </div>
+
+                      <p className="font-display text-lg sm:text-xl font-bold text-white leading-snug">
+                        “This is a scam call. Do not send money. Hang up now.”
+                      </p>
+
+                      <div className="rounded-xl bg-[#03040A]/55 border border-white/15 px-3 py-2.5 flex items-center justify-center gap-2 text-xs font-semibold text-[#F2F5FF]">
+                        <Volume2 className="w-4 h-4 text-[#FF7A87] shrink-0" />
+                        <span>Spoken aloud + Guardian alerted</span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-1 text-xs font-bold">
+                        <div className="rounded-xl bg-[#FF4D5E] text-white py-2.5 px-2 flex items-center justify-center gap-1.5">
+                          <PhoneOff className="w-3.5 h-3.5" />
+                          <span>Hang up</span>
+                        </div>
+                        <div className="rounded-xl bg-white/15 border border-white/25 text-white py-2.5 px-2 flex items-center justify-center gap-1.5">
+                          <PhoneCall className="w-3.5 h-3.5" />
+                          <span>Call Guardian</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
       </main>
+
+      {/* Footer: thin border-top, small links, helpline note */}
+      <footer className="relative z-10 border-t border-[var(--ss-border)] bg-[#03040A]/75 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs text-[var(--ss-text-2)]">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <GlowShield color="blue" size={20} animate={false} />
+              <span className="font-display text-sm font-bold text-[var(--ss-text)]">
+                ScamShield
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{t.tagline}</span>
+            </div>
+            <p className="text-[var(--ss-text-2)]">
+              Emergency helplines: India{" "}
+              <a href="tel:1930" className="font-mono font-semibold text-[var(--ss-accent)] hover:underline">
+                1930
+              </a>{" "}
+              (National Cyber Crime Helpline) · US{" "}
+              <a
+                href="https://reportfraud.ftc.gov"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[var(--ss-accent)] hover:underline"
+              >
+                reportfraud.ftc.gov
+              </a>{" "}
+              · {t.noAudioStored}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 shrink-0">
+            <a href="#stats" className="hover:text-[var(--ss-text)] transition-colors">
+              Statistics
+            </a>
+            <a href="#how-it-works" className="hover:text-[var(--ss-text)] transition-colors">
+              How it works
+            </a>
+            <a href="#live-demo" className="hover:text-[var(--ss-text)] transition-colors">
+              Live Call Guard
+            </a>
+            <a
+              href="https://cybercrime.gov.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:text-[var(--ss-text)] transition-colors"
+            >
+              <span>cybercrime.gov.in</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+            {isSignedIn && (
+              <button
+                type="button"
+                onClick={onViewImpact}
+                className="hover:text-[var(--ss-text)] transition-colors"
+              >
+                Community impact
+              </button>
+            )}
+          </div>
+        </div>
+      </footer>
     </div>
   );
 };

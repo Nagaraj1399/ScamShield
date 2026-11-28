@@ -7,7 +7,8 @@ import {
 } from "@google/genai";
 import type { IncomingMessage } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
-import { LIVE } from "../shared/constants.ts";
+import { getRegionConfig, LIVE, type AppRegion } from "../shared/constants.ts";
+import { verifyFirebaseIdToken } from "./auth.ts";
 import { getV1BetaAiClient, voiceLanguageName } from "./gemini.ts";
 import { explainScamType, runSandboxInspect, runScamCheck } from "./scamService.ts";
 
@@ -32,84 +33,86 @@ const RAISE_ALERT_TOOL: FunctionDeclaration = {
   },
 };
 
-const ASSISTANT_TOOLS: FunctionDeclaration[] = [
-  {
-    name: "check_message",
-    description:
-      "Check whether a suspicious SMS, WhatsApp message, phone call claim, or offer is a scam using ScamShield AI.",
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        text: {
-          type: Type.STRING,
-          description: "The message, call description, or claim to check.",
+function buildAssistantTools(region: AppRegion): FunctionDeclaration[] {
+  const regionCfg = getRegionConfig(region);
+  return [
+    {
+      name: "check_message",
+      description:
+        "Check whether a suspicious SMS, WhatsApp message, phone call claim, or offer is a scam using ScamShield AI.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          text: {
+            type: Type.STRING,
+            description: "The message, call description, or claim to check.",
+          },
         },
+        required: ["text"],
       },
-      required: ["text"],
     },
-  },
-  {
-    name: "inspect_link",
-    description:
-      "Open and inspect a suspicious website URL safely inside ScamShield's cloud sandbox.",
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        url: {
-          type: Type.STRING,
-          description: "The URL or website link to inspect safely.",
+    {
+      name: "inspect_link",
+      description:
+        "Open and inspect a suspicious website URL safely inside ScamShield's cloud sandbox.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          url: {
+            type: Type.STRING,
+            description: "The URL or website link to inspect safely.",
+          },
         },
+        required: ["url"],
       },
-      required: ["url"],
     },
-  },
-  {
-    name: "alert_guardian",
-    description:
-      "Send an immediate alert to the parent's family guardian with the reason.",
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        reason: {
-          type: Type.STRING,
-          description: "Short reason explaining why the guardian is being alerted.",
+    {
+      name: "alert_guardian",
+      description:
+        "Send an immediate alert to the parent's family guardian with the reason.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          reason: {
+            type: Type.STRING,
+            description: "Short reason explaining why the guardian is being alerted.",
+          },
         },
+        required: ["reason"],
       },
-      required: ["reason"],
     },
-  },
-  {
-    name: "call_guardian",
-    description:
-      "Bring up the one-tap button on screen to call the parent's family guardian.",
-  },
-  {
-    name: "call_helpline",
-    description:
-      "Bring up the one-tap emergency button on screen to call the 1930 India Cyber Crime Helpline.",
-  },
-  {
-    name: "start_call_guard",
-    description:
-      "Switch to Live Call Guard speakerphone protection mode so ScamShield can listen silently during a live phone call.",
-  },
-  {
-    name: "explain_scam",
-    description:
-      "Explain a common scam type clearly to the parent and share one golden safety rule.",
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        type: {
-          type: Type.STRING,
-          description:
-            "One of: fake_investment_tips, digital_arrest_police, kyc_update, upi_collect_request, parcel_customs, fake_job, lottery_prize, relative_impersonation",
+    {
+      name: "call_guardian",
+      description:
+        "Bring up the one-tap button on screen to call the parent's family guardian.",
+    },
+    {
+      name: "call_helpline",
+      description: `Bring up the one-tap emergency button on screen for ${regionCfg.helplineLabel} (${regionCfg.reportPortalName}).`,
+    },
+    {
+      name: "start_call_guard",
+      description:
+        "Switch to Live Call Guard speakerphone protection mode so ScamShield can listen silently during a live phone call.",
+    },
+    {
+      name: "explain_scam",
+      description:
+        "Explain a common scam type clearly to the parent and share one golden safety rule.",
+      parameters: {
+        type: Type.OBJECT,
+        properties: {
+          type: {
+            type: Type.STRING,
+            description:
+              "One of: fake_investment_tips, digital_arrest_police, kyc_update, upi_collect_request, parcel_customs, fake_job, lottery_prize, relative_impersonation, toll_or_delivery, bank_impersonation, tech_support, government_impersonation",
+          },
         },
+        required: ["type"],
       },
-      required: ["type"],
     },
-  },
-];
+  ];
+}
 
 function buildCallGuardInstruction(language: string): string {
   const warningPhrase =
@@ -135,7 +138,8 @@ When ANY scam signal is heard:
 Keep your spoken warning calm, firm, and concise.`;
 }
 
-function buildAssistantInstruction(language: string): string {
+function buildAssistantInstruction(language: string, region: AppRegion): string {
+  const regionCfg = getRegionConfig(region);
   return `You are ScamShield Assistant, a calm, respectful helper for an elderly parent. Use short, simple sentences. Help them check whether a call, message or link is a scam and what to do next. Never ask for OTPs, PINs, passwords or bank details.
 
 Always speak aloud in ${voiceLanguageName(language)}.
@@ -144,7 +148,7 @@ Use your declared tools whenever helpful:
 - inspect_link(url): to safely inspect a link in the cloud sandbox.
 - alert_guardian(reason): to notify their family guardian immediately.
 - call_guardian(): when they want to phone their guardian.
-- call_helpline(): when they need the 1930 Cyber Crime Helpline.
+- call_helpline(): when they need ${regionCfg.helplineLabel} (${regionCfg.reportPortalName}).
 - start_call_guard(): when they want live speakerphone protection for a phone call.
 - explain_scam(type): when they ask how a type of scam works.`;
 }
@@ -154,16 +158,34 @@ export function attachLiveGuardWebSocket(server: import("node:http").Server) {
 
   server.on("upgrade", (request: IncomingMessage, socket, head) => {
     const url = new URL(request.url ?? "/", "http://localhost");
-    if (url.pathname === "/live-guard") {
-      wss.handleUpgrade(request, socket, head, (ws) => {
-        wss.emit("connection", ws, request);
-      });
+    if (url.pathname !== "/live-guard") {
+      return;
     }
+
+    const token = url.searchParams.get("token") || "";
+    if (!token) {
+      socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    void verifyFirebaseIdToken(token)
+      .then(() => {
+        wss.handleUpgrade(request, socket, head, (ws) => {
+          wss.emit("connection", ws, request);
+        });
+      })
+      .catch(() => {
+        socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+      });
   });
 
   wss.on("connection", async (clientWs: WebSocket, req: IncomingMessage) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const language = url.searchParams.get("lang") || "en";
+    const region: AppRegion = url.searchParams.get("region") === "US" ? "US" : "IN";
+    const regionCfg = getRegionConfig(region);
     const mode = url.searchParams.get("mode") === "assistant" ? "assistant" : "call_guard";
 
     let session: Awaited<ReturnType<GoogleGenAI["live"]["connect"]>> | null = null;
@@ -199,12 +221,12 @@ export function attachLiveGuardWebSocket(server: import("node:http").Server) {
           tools: [
             {
               functionDeclarations:
-                mode === "assistant" ? ASSISTANT_TOOLS : [RAISE_ALERT_TOOL],
+                mode === "assistant" ? buildAssistantTools(region) : [RAISE_ALERT_TOOL],
             },
           ],
           systemInstruction:
             mode === "assistant"
-              ? buildAssistantInstruction(language)
+              ? buildAssistantInstruction(language, region)
               : buildCallGuardInstruction(language),
         },
         callbacks: {
@@ -355,13 +377,23 @@ export function attachLiveGuardWebSocket(server: import("node:http").Server) {
                   ],
                 });
               } else if (call.name === "call_helpline") {
-                safeSend({ type: "tool_action", tool: "call_helpline" });
+                safeSend({
+                  type: "tool_action",
+                  tool: "call_helpline",
+                  helplineLabel: regionCfg.helplineLabel,
+                  helplineHref: regionCfg.helplineHref,
+                  region,
+                });
                 session?.sendToolResponse({
                   functionResponses: [
                     {
                       id: call.id,
                       name: call.name,
-                      response: { status: "call_1930_button_ready" },
+                      response: {
+                        status: "helpline_button_ready",
+                        helpline: regionCfg.helplineLabel,
+                        portal: regionCfg.reportPortalName,
+                      },
                     },
                   ],
                 });

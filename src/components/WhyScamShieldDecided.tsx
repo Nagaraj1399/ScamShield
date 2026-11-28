@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -64,7 +65,13 @@ function isSafeHttpUrl(url: string): boolean {
 
 function isSafeScreenshotPath(url?: string): boolean {
   if (!url) return false;
-  return /^\/api\/sandbox-screenshot\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/.test(url);
+  if (/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(url)) {
+    return true;
+  }
+  if (/^https:\/\/firebasestorage\.googleapis\.com\//.test(url)) {
+    return true;
+  }
+  return false;
 }
 
 function cleanDomainAge(val?: string): string | undefined {
@@ -106,6 +113,59 @@ function formatPressureLabel(score: number, label?: string): string {
   if (score === 1) return "Medium";
   return "Low";
 }
+
+const ConfidenceRing: React.FC<{ confidence: number }> = ({ confidence }) => {
+  const pct = clampPct(confidence);
+  const size = 38;
+  const strokeWidth = 3;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - pct / 100);
+  const strokeColor = pct >= 80 ? "#22D39A" : pct >= 60 ? "#87B9DB" : "#FFB020";
+
+  return (
+    <div
+      className="inline-flex items-center gap-1.5 shrink-0"
+      title={`Confidence ${pct}%`}
+      aria-label={`Confidence ${pct}%`}
+    >
+      <div className="relative w-[38px] h-[38px] flex items-center justify-center">
+        <svg
+          width={size}
+          height={size}
+          viewBox={`0 0 ${size} ${size}`}
+          className="-rotate-90"
+          aria-hidden="true"
+        >
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke="rgba(135,185,219,0.16)"
+            strokeWidth={strokeWidth}
+          />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            style={{ filter: `drop-shadow(0 0 4px ${strokeColor})` }}
+          />
+        </svg>
+        <span className="absolute font-mono text-[10px] font-bold text-[#F2F5FF] tabular-nums">
+          {pct}%
+        </span>
+      </div>
+      <span className="text-[11px] font-semibold text-[#A9B6D3] hidden sm:inline">conf</span>
+    </div>
+  );
+};
 
 export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
   audience,
@@ -403,45 +463,63 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
     simplePoints.push("Caller appears to be claiming authority (police, bank, or government).");
   }
 
-  const barColorClass = (tone: NormalizedQuestionRow["barTone"]) => {
-    if (tone === "danger") return "bg-[#d93025]";
-    if (tone === "warn") return "bg-[#f9ab00]";
-    if (tone === "safe") return "bg-[#188038]";
-    return "bg-[#1a73e8]";
+  const barGradientClass = (tone: NormalizedQuestionRow["barTone"]) => {
+    if (tone === "danger" || tone === "warn") {
+      return "bg-gradient-to-r from-[#B8192B] via-[#FF4D5E] to-[#FF8A95] shadow-[0_0_12px_rgba(255,77,94,0.68)]";
+    }
+    if (tone === "safe") {
+      return "bg-gradient-to-r from-[#0F9A6E] via-[#22D39A] to-[#6EE7B7] shadow-[0_0_10px_rgba(34,211,154,0.52)]";
+    }
+    return "bg-gradient-to-r from-[#0324DF] via-[#2F5BFF] to-[#87B9DB] shadow-[0_0_12px_rgba(47,91,255,0.68)]";
   };
 
+  const triageChipLabel =
+    effectiveTriageMode === "hydrogen"
+      ? effectiveLatencyMs && effectiveLatencyMs > 0
+        ? `Hydrogen (${Math.round(effectiveLatencyMs)} ms)`
+        : "Hydrogen triage"
+      : effectiveLatencyMs && effectiveLatencyMs > 0
+        ? `Decision 1 (${Math.round(effectiveLatencyMs)} ms)`
+        : "Decision 1";
+
   return (
-    <div className="border border-slate-200 dark:border-slate-700 rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 overflow-hidden text-left">
+    <div className="ss-card bg-[#0B0E22]/78 border-[rgba(135,185,219,0.18)] text-[#F2F5FF] overflow-hidden text-left">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="w-full min-h-[52px] px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-base font-bold text-slate-900 dark:text-white hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-colors"
+        className="w-full min-h-[52px] px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-base font-bold text-[#F2F5FF] hover:bg-[#13162F]/80 transition-colors"
       >
         <span className="flex items-center gap-2.5 min-w-0">
-          <HelpCircle className="w-5 h-5 text-[#1a73e8] dark:text-blue-400 shrink-0" />
+          <HelpCircle className="w-5 h-5 text-[#87B9DB] shrink-0" />
           <span className="truncate">Why ScamShield decided</span>
         </span>
-        <span className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
+        <span className="flex items-center gap-2 text-xs font-mono font-semibold text-[#A9B6D3] shrink-0 tabular-nums">
           {effectiveLatencyMs !== undefined && effectiveLatencyMs > 0 && (
-            <span className="hidden sm:inline">{Math.round(effectiveLatencyMs)} ms</span>
+            <span className="hidden sm:inline px-2 py-0.5 rounded-full bg-[#13162F] border border-[rgba(135,185,219,0.2)] text-[#87B9DB]">
+              {Math.round(effectiveLatencyMs)} ms
+            </span>
           )}
-          {open ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+          {open ? (
+            <ChevronUp className="w-5 h-5 text-[#87B9DB]" />
+          ) : (
+            <ChevronDown className="w-5 h-5 text-[#87B9DB]" />
+          )}
         </span>
       </button>
 
       {open && (
-        <div className="px-4 sm:px-5 pb-5 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-5">
+        <div className="px-4 sm:px-5 pb-5 pt-3.5 border-t border-[rgba(135,185,219,0.14)] space-y-5">
           {/* Audience Detail Switcher */}
           {questionRows.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[#A9B6D3]">
                 {showFullDetails ? "Full technical detail" : "Simple explanation"}
               </span>
               <button
                 type="button"
                 onClick={() => setShowFullDetails((prev) => !prev)}
-                className="text-xs font-bold text-[#1a73e8] dark:text-blue-400 hover:underline"
+                className="text-xs font-bold text-[#87B9DB] hover:text-[#F2F5FF] hover:underline"
               >
                 {showFullDetails ? "Switch to simple view" : "Show full scores & probabilities"}
               </button>
@@ -452,11 +530,11 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
           {hasWorkers && (
             <section className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                  <Layers className="w-4 h-4 text-[#1a73e8] dark:text-blue-400" />
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#87B9DB] flex items-center gap-1.5">
+                  <Layers className="w-4 h-4 text-[#2F5BFF]" />
                   <span>Parallel Item Workers (gemini-4-hydrogen)</span>
                 </h4>
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                <span className="font-mono text-xs font-semibold text-[#A9B6D3] tabular-nums">
                   {workerItems.length} items checked in parallel
                 </span>
               </div>
@@ -472,12 +550,22 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                           ? Mic
                           : MessageSquare;
                   const hasFlags = w.status === "done" && w.red_flags.length > 0;
-                  const statusTone =
-                    w.status === "error" || w.sandboxVerdict === "SCAM" || hasFlags
-                      ? "border-[#d93025]/40 bg-[#d93025]/5 dark:bg-[#d93025]/12"
-                      : w.sandboxVerdict === "SUSPICIOUS"
-                        ? "border-[#f9ab00]/50 bg-[#f9ab00]/10 dark:bg-[#f9ab00]/15"
-                        : "border-[#188038]/35 bg-[#188038]/5 dark:bg-[#188038]/12";
+                  const isRed = w.status === "error" || w.sandboxVerdict === "SCAM" || hasFlags;
+                  const isAmber =
+                    !isRed &&
+                    (w.sandboxVerdict === "SUSPICIOUS" || w.sandboxStatus === "unavailable");
+
+                  const dotCls = isRed
+                    ? "bg-[#FF4D5E] shadow-[0_0_10px_rgba(255,77,94,0.9)]"
+                    : isAmber
+                      ? "bg-[#FFB020] shadow-[0_0_10px_rgba(255,176,32,0.9)]"
+                      : "bg-[#22D39A] shadow-[0_0_10px_rgba(34,211,154,0.9)]";
+
+                  const tileBorderCls = isRed
+                    ? "border-[#FF4D5E]/35 bg-[#13162F]/75"
+                    : isAmber
+                      ? "border-[#FFB020]/35 bg-[#13162F]/75"
+                      : "border-[rgba(135,185,219,0.18)] bg-[#13162F]/65";
 
                   const statusLabel =
                     w.status === "error"
@@ -490,38 +578,33 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                             ? `${w.red_flags.length} red ${w.red_flags.length === 1 ? "flag" : "flags"}`
                             : "Clean";
 
-                  const badgeCls =
-                    w.status === "error" || w.sandboxVerdict === "SCAM" || hasFlags
-                      ? "bg-[#d93025] text-white"
-                      : w.sandboxVerdict === "SUSPICIOUS" || w.sandboxStatus === "unavailable"
-                        ? "bg-[#f9ab00] text-slate-950"
-                        : "bg-[#188038] text-white";
-
                   return (
                     <div
                       key={`${w.kind}-${idx}`}
-                      className={`flex-1 min-w-[200px] rounded-xl border p-3 space-y-1.5 ${statusTone}`}
+                      className={`flex-1 min-w-[200px] rounded-xl border backdrop-blur-md p-3 space-y-1.5 ${tileBorderCls}`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-white min-w-0">
-                          <ItemIcon className="w-3.5 h-3.5 text-[#1a73e8] dark:text-blue-400 shrink-0" />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2 text-xs font-extrabold text-[#F2F5FF] min-w-0">
+                          <span
+                            aria-hidden="true"
+                            className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotCls}`}
+                          />
+                          <ItemIcon className="w-3.5 h-3.5 text-[#87B9DB] shrink-0" />
                           <span className="truncate">{w.item}</span>
                         </span>
-                        <span
-                          className={`text-[11px] font-extrabold px-2 py-0.5 rounded-md shrink-0 ${badgeCls}`}
-                        >
+                        <span className="font-mono text-[11px] font-bold text-[#A9B6D3] shrink-0">
                           {statusLabel}
                         </span>
                       </div>
 
                       {w.summary && (
-                        <p className="text-xs text-slate-700 dark:text-slate-200 leading-snug">
+                        <p className="text-xs text-[#F2F5FF]/90 leading-snug">
                           {w.summary}
                         </p>
                       )}
 
                       {showFullDetails && w.red_flags.length > 0 && (
-                        <ul className="list-disc pl-4 text-xs text-slate-700 dark:text-slate-300 space-y-0.5">
+                        <ul className="list-disc pl-4 text-xs text-[#A9B6D3] space-y-0.5">
                           {w.red_flags.map((rf, rfIdx) => (
                             <li key={rfIdx}>{rf}</li>
                           ))}
@@ -529,10 +612,10 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                       )}
 
                       {w.status === "error" && w.errorMessage && (
-                        <p className="text-xs text-[#d93025] dark:text-red-400">{w.errorMessage}</p>
+                        <p className="text-xs text-[#FF4D5E]">{w.errorMessage}</p>
                       )}
 
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-[#A9B6D3] tabular-nums">
                         <span className="uppercase">{w.kind}</span>
                         {isFiniteNum(w.latencyMs) && w.latencyMs > 0 && (
                           <>
@@ -543,7 +626,7 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                         {w.needs_sandbox && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span>needs_sandbox: true</span>
+                            <span className="text-[#87B9DB]">needs_sandbox: true</span>
                           </>
                         )}
                       </div>
@@ -558,18 +641,18 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
           {hasTriageInfo && (
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                  <Cpu className="w-4 h-4 text-[#1a73e8] dark:text-blue-400" />
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#87B9DB] flex items-center gap-1.5">
+                  <Cpu className="w-4 h-4 text-[#2F5BFF]" />
                   <span>
                     {effectiveTriageMode === "hydrogen" ? "Hydrogen Triage" : "Decision 1 Triage"}
                   </span>
                 </h4>
-                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 tabular-nums">
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-semibold text-[#A9B6D3] tabular-nums">
                   {effectiveLatencyMs !== undefined && effectiveLatencyMs > 0 && (
                     <span>Decided in {Math.round(effectiveLatencyMs)} ms</span>
                   )}
                   {effectiveTriageMode && (
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                    <span className="ss-chip text-xs py-0.5 px-2.5 text-[#87B9DB]">
                       triage: {effectiveTriageMode}
                     </span>
                   )}
@@ -578,53 +661,59 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
 
               {!showFullDetails ? (
                 /* Parent Simple View */
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-4 space-y-2">
+                <div className="rounded-xl bg-[#03040A]/75 border border-[rgba(135,185,219,0.14)] p-4 space-y-2">
                   {simplePoints.length > 0 ? (
-                    <ul className="space-y-1.5 text-base text-slate-800 dark:text-slate-100 list-disc pl-5">
+                    <ul className="space-y-1.5 text-base text-[#F2F5FF] list-disc pl-5">
                       {simplePoints.map((pt, idx) => (
                         <li key={idx}>{pt}</li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-base text-slate-700 dark:text-slate-200">
+                    <p className="text-base text-[#A9B6D3]">
                       ScamShield checked this message for common scam patterns.
                     </p>
                   )}
                 </div>
               ) : (
-                /* Full Detail View with Probability Bars & Confidences */
-                <div className="space-y-3">
+                /* Full Detail View with Glowing Probability Bars & Confidence Rings */
+                <div className="space-y-2.5">
                   {questionRows.map((row) => (
                     <div
                       key={row.id}
-                      className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3.5 space-y-2 tabular-nums"
+                      className="rounded-xl bg-[#03040A]/75 border border-[rgba(135,185,219,0.14)] p-3.5 space-y-2.5 tabular-nums"
                     >
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#A9B6D3]">
                             {row.question}
                           </p>
-                          <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                          <p className="text-sm font-extrabold text-[#F2F5FF] truncate">
                             {row.answerLabel}
                           </p>
                         </div>
-                        <div className="text-right text-xs font-semibold text-slate-600 dark:text-slate-300 space-x-2">
+                        <div className="flex items-center gap-3 shrink-0">
                           {row.barValueLabel && (
-                            <span className="font-extrabold text-slate-900 dark:text-white">
+                            <span
+                              className={`font-mono text-base font-bold tabular-nums ${
+                                row.barTone === "danger" || row.barTone === "warn"
+                                  ? "text-[#FF4D5E]"
+                                  : row.barTone === "safe"
+                                    ? "text-[#22D39A]"
+                                    : "text-[#87B9DB]"
+                              }`}
+                            >
                               {row.barValueLabel}
                             </span>
                           )}
                           {row.confidence !== undefined && (
-                            <span className="text-slate-500 dark:text-slate-400">
-                              Confidence {clampPct(row.confidence)}%
-                            </span>
+                            <ConfidenceRing confidence={row.confidence} />
                           )}
                         </div>
                       </div>
 
                       {row.barPercent !== undefined && (
                         <div
-                          className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"
+                          className="w-full h-2 rounded-full bg-[#1D2246] overflow-hidden"
                           role="progressbar"
                           aria-valuenow={row.barPercent}
                           aria-valuemin={0}
@@ -632,14 +721,14 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                           aria-label={`${row.question}: ${row.barValueLabel ?? `${row.barPercent}%`}`}
                         >
                           <div
-                            className={`h-full rounded-full transition-all ${barColorClass(row.barTone)}`}
+                            className={`h-full rounded-full transition-all ${barGradientClass(row.barTone)}`}
                             style={{ width: `${row.barPercent}%` }}
                           />
                         </div>
                       )}
 
                       {row.topBreakdown && row.topBreakdown.length > 0 && (
-                        <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 font-mono text-xs text-[#A9B6D3]">
                           {row.topBreakdown.map((item) => (
                             <span key={item.label}>
                               {item.label}: {item.pct}%
@@ -654,41 +743,78 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
             </section>
           )}
 
-          {/* 2. Routing (Decision 1 vs Gemini 4 Neon) */}
+          {/* 2. Routing (Connected Glowing Chips: Decision 1 -> Gemini 4 Neon) */}
           {hasRoutingInfo && (
             <section className="space-y-2.5">
-              <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+              <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#87B9DB] flex items-center gap-1.5">
                 {effectiveEscalated ? (
-                  <ShieldAlert className="w-4 h-4 text-[#1a73e8] dark:text-blue-400" />
+                  <ShieldAlert className="w-4 h-4 text-[#2F5BFF]" />
                 ) : (
-                  <ShieldCheck className="w-4 h-4 text-[#188038] dark:text-emerald-400" />
+                  <ShieldCheck className="w-4 h-4 text-[#22D39A]" />
                 )}
                 <span>Model Routing</span>
               </h4>
               <div
-                className={`rounded-xl border p-3.5 space-y-2 ${
+                className={`rounded-xl border p-4 space-y-3 ${
                   effectiveEscalated
-                    ? "border-[#1a73e8]/30 bg-blue-50/50 dark:bg-blue-950/30"
-                    : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70"
+                    ? "border-[#2F5BFF]/45 bg-[#05125B]/45 shadow-[0_0_24px_rgba(47,91,255,0.16)]"
+                    : "border-[rgba(135,185,219,0.16)] bg-[#03040A]/75"
                 }`}
               >
+                {/* Connected Glowing Chips */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="ss-chip font-mono text-xs border-[#2F5BFF]/55 bg-[#2F5BFF]/18 text-[#F2F5FF] shadow-[0_0_14px_rgba(47,91,255,0.35)]">
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full bg-[#87B9DB] shadow-[0_0_8px_#87B9DB]"
+                    />
+                    <span>{triageChipLabel}</span>
+                  </span>
+
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex items-center text-[#87B9DB]"
+                  >
+                    <span className="w-4 h-px bg-gradient-to-r from-[#2F5BFF] to-[#87B9DB]" />
+                    <ArrowRight className="w-3.5 h-3.5 -ml-0.5" />
+                  </span>
+
+                  {effectiveEscalated ? (
+                    <span className="ss-chip text-xs border-[#2F5BFF]/70 bg-[#2F5BFF]/28 text-[#F2F5FF] shadow-[0_0_18px_rgba(47,91,255,0.5)]">
+                      <span
+                        aria-hidden="true"
+                        className="w-2 h-2 rounded-full bg-[#2F5BFF] shadow-[0_0_8px_#2F5BFF]"
+                      />
+                      <span>Escalated to Gemini 4 Neon</span>
+                    </span>
+                  ) : (
+                    <span className="ss-chip text-xs border-[#22D39A]/50 bg-[#22D39A]/14 text-[#22D39A] shadow-[0_0_14px_rgba(34,211,154,0.28)]">
+                      <span
+                        aria-hidden="true"
+                        className="w-2 h-2 rounded-full bg-[#22D39A] shadow-[0_0_8px_#22D39A]"
+                      />
+                      <span>Handled by Decision 1</span>
+                    </span>
+                  )}
+                </div>
+
                 {routingHeadline && (
-                  <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  <p className="text-sm font-bold text-[#F2F5FF]">
                     {routingHeadline}
                   </p>
                 )}
                 {routingExplanation && (
-                  <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                    <span className="font-bold">Gemini 4 Neon assessment: </span>
+                  <p className="text-sm text-[#A9B6D3] leading-relaxed">
+                    <span className="font-bold text-[#F2F5FF]">Gemini 4 Neon assessment: </span>
                     {routingExplanation}
                   </p>
                 )}
                 {neonRedFlags.length > 0 && (
                   <div className="pt-1 space-y-1">
-                    <p className="text-xs font-bold text-[#d93025] dark:text-red-400">
+                    <p className="text-xs font-bold text-[#FF4D5E]">
                       Red flags identified by Gemini 4 Neon
                     </p>
-                    <ul className="list-disc pl-5 text-sm text-slate-700 dark:text-slate-200 space-y-1">
+                    <ul className="list-disc pl-5 text-sm text-[#F2F5FF] space-y-1">
                       {neonRedFlags.map((flag, idx) => (
                         <li key={idx}>{flag}</li>
                       ))}
@@ -699,12 +825,12 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
             </section>
           )}
 
-          {/* 3. Link Evidence from Antigravity Sandbox (supports 1 or multiple parallel inspections) */}
+          {/* 3. Link Evidence from Antigravity Sandbox */}
           {hasLinkEvidence && (
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                  <Microscope className="w-4 h-4 text-[#1a73e8] dark:text-blue-400" />
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#87B9DB] flex items-center gap-1.5">
+                  <Microscope className="w-4 h-4 text-[#2F5BFF]" />
                   <span>
                     Link Evidence (Isolated Sandbox
                     {allLinkXrays.length > 1 ? ` · ${allLinkXrays.length} links` : ""})
@@ -732,114 +858,138 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                 return (
                   <div
                     key={`${xray.url || xray.finalUrl}-${xrayIdx}`}
-                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-4 space-y-3 text-sm"
+                    className="rounded-xl border border-[rgba(135,185,219,0.18)] bg-[#03040A]/75 p-4 space-y-3.5 text-sm"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                        <Globe className="w-3.5 h-3.5 shrink-0" />
+                      <p className="text-xs text-[#A9B6D3] flex items-center gap-1.5">
+                        <Globe className="w-3.5 h-3.5 shrink-0 text-[#87B9DB]" />
                         <span>
                           Opened safely inside our cloud sandbox — never opened in your browser.
                         </span>
                       </p>
-                      <span
-                        className={`text-xs font-extrabold px-2 py-0.5 rounded-md ${
-                          xray.verdict === "SCAM"
-                            ? "bg-[#d93025] text-white"
-                            : xray.verdict === "SUSPICIOUS"
-                              ? "bg-[#f9ab00] text-slate-950"
-                              : "bg-[#188038] text-white"
-                        }`}
-                      >
-                        {xray.verdict}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {domainAge && (
+                          <span className="ss-chip text-xs font-mono text-[#87B9DB] border-[#2F5BFF]/40">
+                            Domain age: {domainAge}
+                          </span>
+                        )}
+                        <span
+                          className={`text-xs font-extrabold px-2.5 py-0.5 rounded-md ${
+                            xray.verdict === "SCAM"
+                              ? "bg-[#FF4D5E] text-white"
+                              : xray.verdict === "SUSPICIOUS"
+                                ? "bg-[#FFB020] text-[#03040A]"
+                                : "bg-[#22D39A] text-[#03040A]"
+                          }`}
+                        >
+                          {xray.verdict}
+                        </span>
+                      </div>
                     </div>
 
                     {xray.summaryLocal && (
-                      <p className="text-slate-800 dark:text-slate-100 font-medium">
+                      <p className="text-[#F2F5FF] font-medium">
                         {xray.summaryLocal}
                       </p>
                     )}
 
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                       {xray.finalUrl && (
                         <div>
-                          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                          <p className="text-xs font-bold text-[#A9B6D3]">
                             Final URL after redirects (not clickable for your safety)
                           </p>
-                          <code className="block mt-0.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-800 dark:text-slate-200 break-all select-all">
+                          <code className="block mt-1 px-2.5 py-1.5 rounded-lg bg-[#0B0E22] border border-[rgba(135,185,219,0.18)] text-xs font-mono text-[#87B9DB] break-all select-all">
                             {xray.finalUrl}
                           </code>
                         </div>
                       )}
 
+                      {/* Vertical Glowing Timeline for Redirect Chain */}
                       {xray.redirectChain && xray.redirectChain.length > 0 && (
                         <div>
-                          <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                          <p className="text-xs font-bold text-[#A9B6D3] mb-2">
                             Redirect chain ({xray.redirectChain.length}{" "}
                             {xray.redirectChain.length === 1 ? "hop" : "hops"})
                           </p>
-                          <ol className="mt-1 space-y-1 text-xs font-mono text-slate-700 dark:text-slate-300">
-                            {xray.redirectChain.map((hop, idx) => (
-                              <li key={idx} className="break-all">
-                                <span className="text-slate-400 mr-1.5">{idx + 1}.</span>
-                                {hop}
-                              </li>
-                            ))}
+                          <ol className="relative pl-6 space-y-2.5">
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-[9px] top-2 bottom-2 w-0.5 bg-gradient-to-b from-[#2F5BFF] via-[#87B9DB] to-[#2F5BFF]/40 shadow-[0_0_10px_rgba(47,91,255,0.8)]"
+                            />
+                            {xray.redirectChain.map((hop, idx) => {
+                              const isLast = idx === xray.redirectChain!.length - 1;
+                              return (
+                                <li key={idx} className="relative flex items-start gap-2 text-xs font-mono">
+                                  <span
+                                    aria-hidden="true"
+                                    className={`absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border ${
+                                      isLast
+                                        ? "bg-[#2F5BFF] border-[#87B9DB] text-white shadow-[0_0_12px_rgba(47,91,255,0.9)]"
+                                        : "bg-[#0B0E22] border-[#2F5BFF]/70 text-[#87B9DB] shadow-[0_0_8px_rgba(47,91,255,0.45)]"
+                                    }`}
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                  <span
+                                    className={`break-all leading-relaxed ${
+                                      isLast ? "text-[#F2F5FF] font-semibold" : "text-[#A9B6D3]"
+                                    }`}
+                                  >
+                                    {hop}
+                                  </span>
+                                </li>
+                              );
+                            })}
                           </ol>
                         </div>
                       )}
                     </div>
 
-                    <div className="grid sm:grid-cols-2 gap-2.5 pt-1 border-t border-slate-200 dark:border-slate-700">
-                      {domainAge && (
-                        <div>
-                          <span className="text-slate-500 dark:text-slate-400">Domain age: </span>
-                          <strong className="text-slate-900 dark:text-white">{domainAge}</strong>
-                        </div>
-                      )}
+                    <div className="grid sm:grid-cols-2 gap-2.5 pt-2.5 border-t border-[rgba(135,185,219,0.14)]">
                       {pageTitle && (
                         <div>
-                          <span className="text-slate-500 dark:text-slate-400">Page title: </span>
-                          <strong className="text-slate-900 dark:text-white">{pageTitle}</strong>
+                          <span className="text-[#A9B6D3]">Page title: </span>
+                          <strong className="text-[#F2F5FF]">{pageTitle}</strong>
                         </div>
                       )}
                       <div>
-                        <span className="text-slate-500 dark:text-slate-400">
+                        <span className="text-[#A9B6D3]">
                           Asks for login / OTP:{" "}
                         </span>
                         <strong
                           className={
                             xray.asksLoginOrOtp
-                              ? "text-[#d93025] dark:text-red-400"
-                              : "text-slate-900 dark:text-white"
+                              ? "text-[#FF4D5E]"
+                              : "text-[#F2F5FF]"
                           }
                         >
                           {xray.asksLoginOrOtp ? "Yes" : "No"}
                         </strong>
                       </div>
                       <div>
-                        <span className="text-slate-500 dark:text-slate-400">
+                        <span className="text-[#A9B6D3]">
                           Asks for payment:{" "}
                         </span>
                         <strong
                           className={
                             xray.requestsPayment
-                              ? "text-[#d93025] dark:text-red-400"
-                              : "text-slate-900 dark:text-white"
+                              ? "text-[#FF4D5E]"
+                              : "text-[#F2F5FF]"
                           }
                         >
                           {xray.requestsPayment ? "Yes" : "No"}
                         </strong>
                       </div>
                       <div>
-                        <span className="text-slate-500 dark:text-slate-400">
+                        <span className="text-[#A9B6D3]">
                           App / APK download:{" "}
                         </span>
                         <strong
                           className={
                             xray.downloadsApk
-                              ? "text-[#d93025] dark:text-red-400"
-                              : "text-slate-900 dark:text-white"
+                              ? "text-[#FF4D5E]"
+                              : "text-[#F2F5FF]"
                           }
                         >
                           {xray.downloadsApk ? "Yes" : "No"}
@@ -847,10 +997,10 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                       </div>
                       {imitatedBrand && (
                         <div>
-                          <span className="text-slate-500 dark:text-slate-400">
+                          <span className="text-[#A9B6D3]">
                             Imitated brand:{" "}
                           </span>
-                          <strong className="text-[#d93025] dark:text-red-400">
+                          <strong className="text-[#FF4D5E]">
                             {imitatedBrand}
                           </strong>
                         </div>
@@ -858,11 +1008,17 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                     </div>
 
                     {screenshot && (
-                      <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-1.5">
-                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                          Landing page screenshot (captured inside isolated sandbox)
-                        </p>
-                        <div className="rounded-xl overflow-hidden border border-slate-300 dark:border-slate-600 bg-slate-200 dark:bg-slate-950">
+                      <div className="pt-2.5 border-t border-[rgba(135,185,219,0.14)] space-y-2">
+                        <div className="relative rounded-2xl overflow-hidden border border-[rgba(135,185,219,0.24)] bg-[#03040A] shadow-[0_10px_30px_rgba(3,4,10,0.75)]">
+                          <div className="px-3 py-2 border-b border-[rgba(135,185,219,0.14)] bg-[#0B0E22]/90 flex items-center justify-between gap-2">
+                            <span className="ss-chip text-[11px] py-0.5 px-2.5 border-[#2F5BFF]/50 text-[#87B9DB]">
+                              <Microscope className="w-3 h-3 text-[#2F5BFF]" />
+                              <span>Captured in sandbox</span>
+                            </span>
+                            <span className="text-[11px] text-[#A9B6D3]">
+                              Isolated landing page preview
+                            </span>
+                          </div>
                           <img
                             src={screenshot}
                             alt="Sandboxed landing page preview"
@@ -870,7 +1026,7 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                             onError={() =>
                               setFailedScreenshots((prev) => ({ ...prev, [screenshotKey]: true }))
                             }
-                            className="w-full max-h-72 object-contain bg-slate-950"
+                            className="w-full max-h-72 object-contain bg-[#03040A]"
                           />
                         </div>
                       </div>
@@ -885,18 +1041,18 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
           {hasResearch && researchReport && (
             <section className="space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                  <SearchCheck className="w-4 h-4 text-[#1a73e8] dark:text-blue-400" />
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#87B9DB] flex items-center gap-1.5">
+                  <SearchCheck className="w-4 h-4 text-[#2F5BFF]" />
                   <span>Deep Research Verification</span>
                 </h4>
                 <span
                   className={`text-xs font-extrabold uppercase px-2 py-0.5 rounded-md inline-flex items-center gap-1 ${
                     researchReport.isRegistered === "registered"
-                      ? "bg-[#188038] text-white"
+                      ? "bg-[#22D39A] text-[#03040A]"
                       : researchReport.isRegistered === "flagged" ||
                           researchReport.isRegistered === "unregistered"
-                        ? "bg-[#d93025] text-white"
-                        : "bg-[#f9ab00] text-slate-950"
+                        ? "bg-[#FF4D5E] text-white"
+                        : "bg-[#FFB020] text-[#03040A]"
                   }`}
                 >
                   {researchReport.isRegistered === "registered" ? (
@@ -908,20 +1064,20 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                 </span>
               </div>
 
-              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-4 space-y-2.5 text-sm">
-                <p className="font-extrabold text-slate-900 dark:text-white">
+              <div className="rounded-xl border border-[rgba(135,185,219,0.16)] bg-[#03040A]/75 p-4 space-y-2.5 text-sm">
+                <p className="font-extrabold text-[#F2F5FF]">
                   {researchReport.entityName} — Registration status:{" "}
                   <span className="uppercase">{researchReport.isRegistered}</span>
                 </p>
 
                 {researchReport.summaryLocal && (
-                  <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+                  <p className="text-[#A9B6D3] leading-relaxed">
                     {researchReport.summaryLocal}
                   </p>
                 )}
 
                 {researchReport.findings && researchReport.findings.length > 0 && (
-                  <ul className="list-disc pl-5 text-slate-700 dark:text-slate-200 space-y-1">
+                  <ul className="list-disc pl-5 text-[#F2F5FF] space-y-1">
                     {researchReport.findings.map((finding, idx) => (
                       <li key={idx}>{finding}</li>
                     ))}
@@ -929,8 +1085,8 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                 )}
 
                 {validCitations.length > 0 && (
-                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-1">
-                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                  <div className="pt-2 border-t border-[rgba(135,185,219,0.14)] space-y-1">
+                    <p className="text-xs font-bold text-[#A9B6D3]">
                       Cited sources
                     </p>
                     <ul className="space-y-1">
@@ -940,7 +1096,7 @@ export const WhyScamShieldDecided: React.FC<WhyScamShieldDecidedProps> = ({
                             href={c.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs sm:text-sm text-[#1a73e8] dark:text-blue-400 hover:underline break-all"
+                            className="inline-flex items-center gap-1.5 text-xs sm:text-sm text-[#87B9DB] hover:text-[#F2F5FF] hover:underline break-all"
                           >
                             <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                             <span>{c.title || c.url}</span>

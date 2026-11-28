@@ -103,14 +103,12 @@ export const VoiceInputButton: React.FC<VoiceInputButtonProps> = ({
         onClick={startVoice}
         aria-label={t.voicePromptBtn}
         title={t.voicePromptBtn}
-        className={`min-h-[48px] min-w-[48px] px-4 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a73e8] ${
-          listening
-            ? "bg-[#d93025] text-white"
-            : "bg-[#1a73e8]/10 dark:bg-[#1a73e8]/20 text-[#1a73e8] dark:text-blue-300 hover:bg-[#1a73e8]/20 border border-[#1a73e8]/30"
+        className={`min-h-[48px] min-w-[48px] px-4 text-sm font-bold whitespace-nowrap shrink-0 ${
+          listening ? "ss-btn-danger" : "ss-btn-ghost border-[var(--ss-accent)]/35 text-[var(--ss-accent)]"
         }`}
       >
         {listening ? <Square className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-        <span className="text-sm font-semibold">{listening ? t.listening : "Dictate"}</span>
+        <span>{listening ? t.listening : "Dictate"}</span>
       </button>
     );
   }
@@ -119,10 +117,8 @@ export const VoiceInputButton: React.FC<VoiceInputButtonProps> = ({
     <button
       type="button"
       onClick={startVoice}
-      className={`w-full min-h-[68px] px-6 py-4 rounded-2xl text-xl font-bold flex items-center justify-center gap-3 transition-colors shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a73e8] ${
-        listening
-          ? "bg-[#d93025] text-white"
-          : "bg-[#1a73e8] text-white hover:bg-[#1557b0]"
+      className={`w-full min-h-[68px] px-6 py-4 text-xl ${
+        listening ? "ss-btn-danger" : "ss-btn-primary"
       }`}
     >
       {listening ? <Square className="w-7 h-7 shrink-0" /> : <Mic className="w-7 h-7 shrink-0" />}

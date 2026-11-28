@@ -34,6 +34,7 @@ import {
   speakWithGeminiTTS,
   stopSpokenAudio,
 } from "../utils/media.ts";
+import { GlowShield, PulseRings } from "./ThemeVisuals.tsx";
 import { WhyScamShieldDecided } from "./WhyScamShieldDecided.tsx";
 
 interface LiveCallGuardProps {
@@ -74,7 +75,9 @@ function buildCallGuardDecisionDetails(
   const pressureLabel =
     data.pressureScore >= 2 ? "High" : data.pressureScore === 1 ? "Medium" : "Low";
   const escalationReason = data.escalatedToNeon
-    ? `Escalated to Gemini 4 Neon because confidence was ${Math.round(data.minConfidence * 100)}%`
+    ? data.isScamConfidence < 0.75
+      ? `Escalated to Gemini 4 Neon because is_scam confidence was ${Math.round(data.isScamConfidence * 100)}%`
+      : `Escalated to Gemini 4 Neon because scam probability was in the uncertain band (${Math.round(data.isScamProb * 100)}%)`
     : data.triageMode === "hydrogen"
       ? "Handled by Hydrogen triage (Decisions API unavailable)"
       : "Handled by Decision 1";
@@ -133,6 +136,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
   const [savingTranscript, setSavingTranscript] = useState(false);
   const [savedConfirmed, setSavedConfirmed] = useState(false);
   const [scoringActive, setScoringActive] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -149,6 +153,11 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
   const scoreInFlightRef = useRef(false);
   const pendingScoreRef = useRef(false);
   const scoreTimerRef = useRef<number | null>(null);
+  const tokenRefreshTimerRef = useRef<number | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptsRef = useRef(0);
+  const reconnectingRef = useRef(false);
+  const stoppingRef = useRef(false);
 
   const lastWarnedAtRef = useRef<number | null>(null);
   const prevPressureScoreRef = useRef<number | null>(null);
@@ -188,8 +197,39 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
     stopSpokenAudio();
   };
 
+  const clearReconnectTimers = () => {
+    if (tokenRefreshTimerRef.current !== null) {
+      window.clearTimeout(tokenRefreshTimerRef.current);
+      tokenRefreshTimerRef.current = null;
+    }
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+  };
+
+  const closeCurrentSocketOnly = () => {
+    readyRef.current = false;
+    const ws = wsRef.current;
+    wsRef.current = null;
+    if (ws) {
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      try {
+        ws.close(1000, "reconnecting");
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const cleanupAudioAndSocket = () => {
     readyRef.current = false;
+    reconnectingRef.current = false;
+    setReconnecting(false);
+    clearReconnectTimers();
     if (scoreTimerRef.current !== null) {
       window.clearInterval(scoreTimerRef.current);
       scoreTimerRef.current = null;
@@ -219,19 +259,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
       }
       sourceRef.current = null;
     }
-    const ws = wsRef.current;
-    wsRef.current = null;
-    if (ws) {
-      ws.onopen = null;
-      ws.onmessage = null;
-      ws.onerror = null;
-      ws.onclose = null;
-      try {
-        ws.close();
-      } catch {
-        // ignore
-      }
-    }
+    closeCurrentSocketOnly();
     streamRef.current?.getTracks().forEach((tr) => tr.stop());
     streamRef.current = null;
     try {
@@ -450,8 +478,267 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
     }
   };
 
+  const scheduleReconnect = (runId: number, immediate = false) => {
+    if (
+      activeRunIdRef.current !== runId ||
+      stoppingRef.current ||
+      phaseRef.current !== "listening"
+    ) {
+      return;
+    }
+    if (reconnectingRef.current) return;
+
+    const attempt = reconnectAttemptsRef.current + 1;
+    if (attempt > 5) {
+      setReconnecting(false);
+      setErrorMsg("Live transcription connection dropped. Please tap Retry.");
+      stopListening();
+      return;
+    }
+
+    reconnectingRef.current = true;
+    reconnectAttemptsRef.current = attempt;
+    setReconnecting(true);
+    clearReconnectTimers();
+    closeCurrentSocketOnly();
+
+    // Preserve any real interim words already received before switching sockets
+    if (interimRef.current.trim()) {
+      finalizedLinesRef.current = [...finalizedLinesRef.current, interimRef.current.trim()];
+      interimRef.current = "";
+      setFinalizedLines([...finalizedLinesRef.current]);
+      setInterimCaption("");
+    }
+
+    const delayMs = immediate ? 150 : Math.min(4000, 600 * attempt);
+    reconnectTimerRef.current = window.setTimeout(() => {
+      reconnectTimerRef.current = null;
+      if (activeRunIdRef.current !== runId || stoppingRef.current) {
+        reconnectingRef.current = false;
+        return;
+      }
+      void openTranscriptionSocket(runId, true);
+    }, delayMs);
+  };
+
+  const openTranscriptionSocket = async (runId: number, isReconnect: boolean) => {
+    try {
+      // Fetch single-use ephemeral token from server (never touches GEMINI_API_KEY in browser)
+      const tokenResp = await fetchWithRetry("/api/live-token", { method: "POST" }, 1);
+      const tokenData = (await tokenResp.json()) as {
+        model?: string;
+        wsUrl?: string;
+        setup?: Record<string, unknown>;
+        expiresAt?: string;
+        error?: string;
+      };
+      if (!tokenResp.ok || !tokenData.wsUrl || !tokenData.setup) {
+        throw new Error(tokenData.error || "Could not start live transcription session.");
+      }
+
+      if (activeRunIdRef.current !== runId || stoppingRef.current) {
+        return;
+      }
+
+      setActiveModel(tokenData.model || "");
+      closeCurrentSocketOnly();
+
+      const ws = new WebSocket(tokenData.wsUrl);
+      wsRef.current = ws;
+
+      // Proactively refresh the Live session ~60s before token expiration during long calls
+      clearReconnectTimers();
+      const expiresAtMs = tokenData.expiresAt ? Date.parse(tokenData.expiresAt) : NaN;
+      const refreshDelayMs = Number.isFinite(expiresAtMs)
+        ? Math.max(30_000, expiresAtMs - Date.now() - 60_000)
+        : 8 * 60 * 1000;
+      tokenRefreshTimerRef.current = window.setTimeout(() => {
+        tokenRefreshTimerRef.current = null;
+        if (activeRunIdRef.current === runId && phaseRef.current === "listening" && !stoppingRef.current) {
+          scheduleReconnect(runId, true);
+        }
+      }, refreshDelayMs);
+
+      ws.onopen = () => {
+        if (wsRef.current === ws) {
+          ws.send(JSON.stringify(tokenData.setup));
+        }
+      };
+
+      ws.onmessage = async (ev) => {
+        if (wsRef.current !== ws || activeRunIdRef.current !== runId) return;
+
+        let rawText = "";
+        if (typeof ev.data === "string") {
+          rawText = ev.data;
+        } else if (ev.data instanceof Blob) {
+          rawText = await ev.data.text();
+        } else if (ev.data instanceof ArrayBuffer) {
+          rawText = new TextDecoder().decode(ev.data);
+        }
+        if (!rawText) return;
+
+        let msg: {
+          setupComplete?: unknown;
+          goAway?: { timeLeft?: string };
+          serverContent?: {
+            interimInputTranscription?: { text?: string };
+            inputTranscription?: { text?: string };
+          };
+          error?: { message?: string };
+        };
+        try {
+          msg = JSON.parse(rawText);
+        } catch {
+          return;
+        }
+
+        if (msg.goAway) {
+          scheduleReconnect(runId, true);
+          return;
+        }
+
+        if (msg.error?.message) {
+          if (phaseRef.current === "listening") {
+            scheduleReconnect(runId, false);
+          } else {
+            setErrorMsg(msg.error.message);
+            stopListening();
+          }
+          return;
+        }
+
+        if (msg.setupComplete && !readyRef.current) {
+          readyRef.current = true;
+          reconnectingRef.current = false;
+          reconnectAttemptsRef.current = 0;
+          setReconnecting(false);
+          setErrorMsg(null);
+
+          if (!isReconnect) {
+            setPhase("listening");
+            void updateParentLiveState(family.id, {
+              phase: "listening",
+              caption: "",
+            });
+          }
+
+          // Connect AudioWorklet pipeline once; worklet forwards PCM to the active wsRef.current
+          if (!workletRef.current && audioCtxRef.current && streamRef.current) {
+            const audioCtx = audioCtxRef.current;
+            const stream = streamRef.current;
+            const source = audioCtx.createMediaStreamSource(stream);
+            const worklet = new AudioWorkletNode(audioCtx, "pcm-capture-processor");
+            const silentGain = audioCtx.createGain();
+            silentGain.gain.value = 0;
+
+            sourceRef.current = source;
+            workletRef.current = worklet;
+            silentGainRef.current = silentGain;
+
+            worklet.port.onmessage = (portEv: MessageEvent<ArrayBuffer>) => {
+              const activeWs = wsRef.current;
+              if (readyRef.current && activeWs && activeWs.readyState === WebSocket.OPEN) {
+                const b64 = arrayBufferToBase64(portEv.data);
+                activeWs.send(
+                  JSON.stringify({
+                    realtimeInput: {
+                      audio: {
+                        data: b64,
+                        mimeType: "audio/pcm;rate=16000",
+                      },
+                    },
+                  })
+                );
+              }
+            };
+
+            source.connect(worklet);
+            worklet.connect(silentGain);
+            silentGain.connect(audioCtx.destination);
+          }
+
+          if (scoreTimerRef.current === null) {
+            scoreTimerRef.current = window.setInterval(() => {
+              void evaluateTranscript();
+            }, 5000);
+          }
+        }
+
+        const sc = msg.serverContent;
+        if (sc?.interimInputTranscription?.text) {
+          const interim = sc.interimInputTranscription.text.trim();
+          interimRef.current = interim;
+          setInterimCaption(interim);
+        }
+
+        if (sc?.inputTranscription?.text) {
+          const fin = sc.inputTranscription.text.trim();
+          if (fin) {
+            finalizedLinesRef.current = [...finalizedLinesRef.current, fin];
+            interimRef.current = "";
+            setFinalizedLines([...finalizedLinesRef.current]);
+            setInterimCaption("");
+            if (!pauseAlertIdRef.current) {
+              void updateParentLiveState(family.id, {
+                phase: "listening",
+                caption: finalizedLinesRef.current.slice(-3).join(" · "),
+              });
+            }
+            void evaluateTranscript(true);
+          }
+        }
+      };
+
+      ws.onerror = () => {
+        if (wsRef.current !== ws || activeRunIdRef.current !== runId || stoppingRef.current) {
+          return;
+        }
+        if (phaseRef.current === "listening") {
+          scheduleReconnect(runId, false);
+        } else {
+          setErrorMsg("Live transcription connection error. Please tap Retry.");
+          stopListening();
+        }
+      };
+
+      ws.onclose = (ev) => {
+        if (wsRef.current !== ws || activeRunIdRef.current !== runId || stoppingRef.current) {
+          return;
+        }
+        if (phaseRef.current === "listening" && ev.code !== 1000) {
+          scheduleReconnect(runId, false);
+          return;
+        }
+        if (ev.code !== 1000 && ev.reason) {
+          setErrorMsg(`Live transcription ended (${ev.code}): ${ev.reason}`);
+        }
+        stopListening();
+      };
+    } catch (err) {
+      if (activeRunIdRef.current !== runId || stoppingRef.current) return;
+      if (isReconnect && phaseRef.current === "listening") {
+        reconnectingRef.current = false;
+        scheduleReconnect(runId, false);
+        return;
+      }
+      const msg = isMicBusyOrBlockedError(err)
+        ? MIC_UNAVAILABLE_MSG
+        : err instanceof Error
+          ? err.message
+          : t.errorBody;
+      setErrorMsg(msg);
+      cleanupAudioAndSocket();
+      setPhase("idle");
+    }
+  };
+
   const startLiveGuard = async () => {
     const runId = ++activeRunIdRef.current;
+    stoppingRef.current = false;
+    reconnectingRef.current = false;
+    reconnectAttemptsRef.current = 0;
+    setReconnecting(false);
     setErrorMsg(null);
     setAlertOverlay(null);
     setLatestScore(null);
@@ -504,146 +791,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
       await audioCtx.resume();
       await audioCtx.audioWorklet.addModule("/pcm-worklet.js");
 
-      // Fetch single-use ephemeral token from server (never touches GEMINI_API_KEY in browser)
-      const tokenResp = await fetchWithRetry(
-        "/api/live-token",
-        { method: "POST" },
-        1
-      );
-      const tokenData = (await tokenResp.json()) as {
-        model?: string;
-        wsUrl?: string;
-        setup?: Record<string, unknown>;
-        error?: string;
-      };
-      if (!tokenResp.ok || !tokenData.wsUrl || !tokenData.setup) {
-        throw new Error(tokenData.error || "Could not start live transcription session.");
-      }
-
-      if (activeRunIdRef.current !== runId) {
-        cleanupAudioAndSocket();
-        return;
-      }
-
-      setActiveModel(tokenData.model || "");
-      const ws = new WebSocket(tokenData.wsUrl);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        ws.send(JSON.stringify(tokenData.setup));
-      };
-
-      ws.onmessage = async (ev) => {
-        let rawText = "";
-        if (typeof ev.data === "string") {
-          rawText = ev.data;
-        } else if (ev.data instanceof Blob) {
-          rawText = await ev.data.text();
-        } else if (ev.data instanceof ArrayBuffer) {
-          rawText = new TextDecoder().decode(ev.data);
-        }
-        if (!rawText) return;
-
-        let msg: {
-          setupComplete?: unknown;
-          serverContent?: {
-            interimInputTranscription?: { text?: string };
-            inputTranscription?: { text?: string };
-          };
-          error?: { message?: string };
-        };
-        try {
-          msg = JSON.parse(rawText);
-        } catch {
-          return;
-        }
-
-        if (msg.error?.message) {
-          setErrorMsg(msg.error.message);
-          void stopListening();
-          return;
-        }
-
-        if (msg.setupComplete && !readyRef.current) {
-          readyRef.current = true;
-          setPhase("listening");
-          void updateParentLiveState(family.id, {
-            phase: "listening",
-            caption: "",
-          });
-
-          const source = audioCtx.createMediaStreamSource(stream);
-          const worklet = new AudioWorkletNode(audioCtx, "pcm-capture-processor");
-          const silentGain = audioCtx.createGain();
-          silentGain.gain.value = 0;
-
-          sourceRef.current = source;
-          workletRef.current = worklet;
-          silentGainRef.current = silentGain;
-
-          worklet.port.onmessage = (portEv: MessageEvent<ArrayBuffer>) => {
-            if (readyRef.current && ws.readyState === WebSocket.OPEN) {
-              const b64 = arrayBufferToBase64(portEv.data);
-              ws.send(
-                JSON.stringify({
-                  realtimeInput: {
-                    audio: {
-                      data: b64,
-                      mimeType: "audio/pcm;rate=16000",
-                    },
-                  },
-                })
-              );
-            }
-          };
-
-          source.connect(worklet);
-          worklet.connect(silentGain);
-          silentGain.connect(audioCtx.destination);
-
-          scoreTimerRef.current = window.setInterval(() => {
-            void evaluateTranscript();
-          }, 5000);
-        }
-
-        const sc = msg.serverContent;
-        if (sc?.interimInputTranscription?.text) {
-          const interim = sc.interimInputTranscription.text.trim();
-          interimRef.current = interim;
-          setInterimCaption(interim);
-        }
-
-        if (sc?.inputTranscription?.text) {
-          const fin = sc.inputTranscription.text.trim();
-          if (fin) {
-            finalizedLinesRef.current = [...finalizedLinesRef.current, fin];
-            interimRef.current = "";
-            setFinalizedLines([...finalizedLinesRef.current]);
-            setInterimCaption("");
-            if (!pauseAlertIdRef.current) {
-              void updateParentLiveState(family.id, {
-                phase: "listening",
-                caption: finalizedLinesRef.current.slice(-3).join(" · "),
-              });
-            }
-            void evaluateTranscript(true);
-          }
-        }
-      };
-
-      ws.onerror = () => {
-        setErrorMsg("Live transcription connection error. Please tap Retry.");
-        void stopListening();
-      };
-
-      ws.onclose = (ev) => {
-        if (wsRef.current === ws) {
-          if (ev.code !== 1000 && ev.reason) {
-            setErrorMsg(`Live transcription ended (${ev.code}): ${ev.reason}`);
-          }
-          void stopListening();
-        }
-      };
+      await openTranscriptionSocket(runId, false);
     } catch (err) {
       const msg = isMicBusyOrBlockedError(err)
         ? MIC_UNAVAILABLE_MSG
@@ -657,6 +805,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
   };
 
   const stopListening = () => {
+    stoppingRef.current = true;
     activeRunIdRef.current++;
     cleanupAudioAndSocket();
 
@@ -730,40 +879,43 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
   const showListeningScreen = phase === "connecting" || phase === "listening";
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 pb-28 space-y-6">
+    <div className="max-w-3xl mx-auto px-4 py-6 pb-28 space-y-6 ss-enter">
       {/* Full-Screen Red Warning Overlay when WARN triggers */}
       {alertOverlay && (
         <div
           role="alertdialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-[#d93025] text-white flex flex-col justify-between p-6 sm:p-10 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-gradient-to-b from-[#3B0812] via-[#21050B] to-[#03040A] text-[#F2F5FF] flex flex-col justify-between p-6 sm:p-10 overflow-y-auto"
         >
           <div className="max-w-xl mx-auto w-full space-y-5 mt-4">
-            <div className="flex items-center gap-4">
-              <ShieldAlert className="w-16 h-16 shrink-0" />
-              <h2 className="font-display text-3xl sm:text-4xl font-extrabold leading-tight">
+            <div className="flex items-center gap-5">
+              <div className="relative flex items-center justify-center w-24 h-24 shrink-0">
+                <PulseRings color="red" size={96} />
+                <GlowShield color="red" size={68} className="relative z-10" />
+              </div>
+              <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#FF7A87] leading-tight">
                 This is a scam call!
               </h2>
             </div>
 
-            <p className="text-2xl sm:text-3xl font-extrabold leading-snug">
+            <p className="text-2xl sm:text-3xl font-bold leading-snug text-[#F2F5FF]">
               Do not send money or share any OTP. Hang up now.
             </p>
 
-            <div className="bg-black/25 rounded-2xl p-5 space-y-2 text-lg">
-              <p className="text-sm font-bold text-red-100 uppercase tracking-wide">
+            <div className="rounded-[20px] bg-[#13162F]/80 border border-[var(--ss-scam)]/55 p-5 space-y-2 text-lg shadow-[0_0_32px_rgba(255,77,94,0.28)]">
+              <p className="text-sm font-bold text-[#FF7A87] uppercase tracking-wide">
                 {t.scamTypeLabels[alertOverlay.scamType] || alertOverlay.scamType}
               </p>
-              <p className="font-bold">
+              <p className="font-bold text-[#F2F5FF]">
                 Asking for: {t.asksForLabels[alertOverlay.asksFor] || alertOverlay.asksFor}
               </p>
-              <p className="text-red-50 text-base leading-relaxed">“{alertOverlay.evidenceQuote}”</p>
+              <p className="text-[#E6ECF8] text-base leading-relaxed">“{alertOverlay.evidenceQuote}”</p>
               {alertOverlay.neonReason && (
-                <p className="text-sm text-red-100 pt-1">{alertOverlay.neonReason}</p>
+                <p className="text-sm text-[#FFB3BB] pt-1">{alertOverlay.neonReason}</p>
               )}
             </div>
 
-            <p className="text-base font-semibold text-red-100">
+            <p className="text-base font-semibold text-[#FFB3BB]">
               {family.guardianName} has been alerted automatically.
             </p>
           </div>
@@ -773,7 +925,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
               href={regionCfg.helplineHref}
               target={regionCfg.helplineIsExternal ? "_blank" : undefined}
               rel={regionCfg.helplineIsExternal ? "noopener noreferrer" : undefined}
-              className="w-full min-h-[64px] rounded-2xl bg-white text-[#d93025] text-2xl font-extrabold flex items-center justify-center gap-3"
+              className="w-full min-h-[64px] ss-btn-danger text-2xl"
             >
               {regionCfg.helplineIsExternal ? (
                 <ExternalLink className="w-7 h-7" />
@@ -784,7 +936,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
             </a>
             <a
               href={`tel:${family.guardianPhone}`}
-              className="w-full min-h-[64px] rounded-2xl bg-slate-950 text-white text-2xl font-extrabold flex items-center justify-center gap-3"
+              className="w-full min-h-[64px] ss-btn-primary text-2xl"
             >
               <PhoneCall className="w-7 h-7" />
               <span>
@@ -804,7 +956,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
                   void updateParentLiveState(family.id, { phase: "idle" });
                 }
               }}
-              className="w-full min-h-[52px] rounded-2xl border border-white/50 text-white text-lg font-bold"
+              className="w-full min-h-[52px] ss-btn-ghost text-lg"
             >
               Dismiss warning
             </button>
@@ -814,28 +966,28 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
 
       {/* Header */}
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold ss-gradient-text">
           Live Call Guard
         </h1>
-        <p className="text-lg text-slate-600 dark:text-slate-300 mt-1">{t.noAudioStored}</p>
+        <p className="text-lg text-[var(--ss-text-2)] mt-1">{t.noAudioStored}</p>
       </div>
 
       {/* Error Card (including busy/blocked mic message) */}
       {errorMsg && (
         <div
           role="alert"
-          className="rounded-2xl border-2 border-[#d93025]/50 bg-[#d93025]/5 p-5 space-y-3"
+          className="ss-card border-[var(--ss-scam)]/50 p-5 space-y-3 shadow-[0_0_24px_rgba(255,77,94,0.18)]"
         >
-          <p className="text-xl font-extrabold text-[#d93025] dark:text-red-400">
+          <p className="text-xl font-bold text-[#FF7A87]">
             Microphone or live protection notice
           </p>
-          <p className="text-lg font-medium text-slate-800 dark:text-slate-200 leading-relaxed">
+          <p className="text-lg font-medium text-[var(--ss-text)] leading-relaxed">
             {errorMsg}
           </p>
           <button
             type="button"
             onClick={() => void startLiveGuard()}
-            className="min-h-[48px] px-5 rounded-xl bg-[#d93025] text-white font-bold text-base"
+            className="ss-btn-danger min-h-[48px] px-5 text-base"
           >
             {t.retry}
           </button>
@@ -846,22 +998,22 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
       {latestScore?.pauseBeforePay && !alertOverlay && (
         <div
           role="status"
-          className="rounded-2xl border-2 border-[#f9ab00] bg-amber-50 dark:bg-amber-950/50 p-5 space-y-2"
+          className="ss-card border-[var(--ss-warn)]/60 p-5 space-y-3 shadow-[0_0_28px_rgba(255,176,32,0.2)]"
         >
           <div className="flex items-center gap-3">
-            <PauseOctagon className="w-8 h-8 text-[#b06000] dark:text-amber-400 shrink-0" />
-            <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+            <PauseOctagon className="w-8 h-8 text-[var(--ss-warn)] shrink-0" />
+            <h2 className="font-display text-xl font-bold text-[var(--ss-text)]">
               Pause before you pay or share anything
             </h2>
           </div>
-          <p className="text-lg font-semibold text-slate-800 dark:text-slate-200">
+          <p className="text-lg font-semibold text-[var(--ss-text)]">
             Caller appears to ask for:{" "}
-            <span className="text-[#b06000] dark:text-amber-300">
+            <span className="text-[var(--ss-warn)]">
               {t.asksForLabels[latestScore.pauseBeforePayTrigger || latestScore.asksFor] ||
                 latestScore.asksFor}
             </span>
           </p>
-          <p className="text-base text-slate-700 dark:text-slate-300">
+          <p className="text-base text-[var(--ss-text-2)]">
             Hang up or check with {family.guardianName} first before sending money, sharing an OTP,
             or installing any app.
           </p>
@@ -871,7 +1023,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
               onClick={() => {
                 if (pauseAlertIdRef.current) onTriggerPauseAlert(pauseAlertIdRef.current);
               }}
-              className="min-h-[48px] px-5 rounded-xl bg-slate-950 text-white text-base font-bold"
+              className="ss-btn-primary min-h-[48px] px-5 text-base"
             >
               Open Pause before pay screen
             </button>
@@ -881,69 +1033,55 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
 
       {/* Idle or Calm Listening Screen */}
       {phase !== "summary" && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 text-center space-y-6">
+        <div className="ss-card p-6 sm:p-8 text-center space-y-6">
           {/* Pulsing Shield */}
-          <div className="relative w-28 h-28 mx-auto flex items-center justify-center">
-            {phase === "listening" && (
-              <span
-                aria-hidden="true"
-                className="absolute inset-0 rounded-full bg-[#188038]/30 animate-ping"
-              />
-            )}
-            <div
-              className={`relative w-24 h-24 rounded-full flex items-center justify-center transition-colors ${
-                phase === "listening"
-                  ? "bg-[#188038] text-white shadow-md"
-                  : phase === "connecting"
-                    ? "bg-[#1a73e8] text-white"
-                    : "bg-[#1a73e8]/10 dark:bg-[#1a73e8]/20 text-[#1a73e8] dark:text-blue-400"
-              }`}
-            >
+          <div className="relative w-32 h-32 mx-auto flex items-center justify-center">
+            {phase === "listening" && <PulseRings color="green" size={124} />}
+            {phase === "connecting" && <PulseRings color="blue" size={124} />}
+            <div className="relative z-10 flex items-center justify-center">
               {phase === "connecting" ? (
-                <Loader2 className="w-12 h-12 animate-spin" />
+                <div className="w-20 h-20 rounded-full bg-[var(--ss-primary)]/20 border border-[var(--ss-primary)]/50 flex items-center justify-center text-[var(--ss-accent)]">
+                  <Loader2 className="w-10 h-10 animate-spin" />
+                </div>
               ) : (
-                <ShieldCheck className="w-12 h-12" />
+                <GlowShield
+                  color={phase === "listening" ? "green" : "blue"}
+                  size={84}
+                  animate={phase === "listening"}
+                />
               )}
             </div>
           </div>
 
           <div className="space-y-2">
-            <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
+            <p className="font-display text-2xl font-bold text-[var(--ss-text)]">
               {phase === "connecting"
                 ? "Connecting live speakerphone guard…"
                 : phase === "listening"
                   ? "Listening to this call on speakerphone"
                   : "Put the suspicious call on speakerphone"}
             </p>
-            <p className="text-base text-slate-600 dark:text-slate-300">
+            <p className="text-base text-[var(--ss-text-2)]">
               {phase === "listening"
                 ? `Warnings play aloud in ${t.voiceLanguageLabels[language]} if a scam is detected.`
                 : "ScamShield listens silently with live captions and alerts your family immediately."}
             </p>
             {phase === "listening" && (
-              <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400 pt-1">
-                {activeModel && <span>stream: {activeModel}</span>}
+              <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-[var(--ss-text-2)] pt-1 font-mono tabular-nums">
+                {activeModel && <span className="ss-chip text-xs">stream: {activeModel}</span>}
                 {latestScore && (
                   <>
-                    <span aria-hidden="true">·</span>
-                    <span>triage: {latestScore.triageMode}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">{latestScore.decisionLatencyMs} ms</span>
+                    <span className="ss-chip text-xs">triage: {latestScore.triageMode}</span>
+                    <span className="ss-chip text-xs">{latestScore.decisionLatencyMs} ms</span>
                     {latestScore.escalatedToNeon && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-[#1a73e8] dark:text-blue-400">
-                          Neon verified ({latestScore.neonVerdict})
-                        </span>
-                      </>
+                      <span className="ss-chip text-xs text-[var(--ss-accent)] border-[var(--ss-primary)]/40">
+                        Neon verified ({latestScore.neonVerdict})
+                      </span>
                     )}
                   </>
                 )}
                 {scoringActive && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>Checking…</span>
-                  </>
+                  <span className="ss-chip text-xs text-[var(--ss-safe)]">Checking…</span>
                 )}
               </div>
             )}
@@ -954,7 +1092,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
             <button
               type="button"
               onClick={() => void startLiveGuard()}
-              className="w-full min-h-[76px] rounded-2xl bg-[#188038] hover:bg-[#146c2e] text-white text-2xl font-extrabold flex items-center justify-center gap-3 transition-colors shadow-sm"
+              className="w-full min-h-[76px] ss-btn-safe text-2xl"
             >
               <PhoneCall className="w-7 h-7" />
               <span>{t.listenCallLabels[language]}</span>
@@ -963,7 +1101,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
             <button
               type="button"
               onClick={stopListening}
-              className="w-full min-h-[76px] rounded-2xl bg-[#d93025] hover:bg-[#b72219] text-white text-2xl font-extrabold flex items-center justify-center gap-3 transition-colors shadow-sm"
+              className="w-full min-h-[76px] ss-btn-danger text-2xl"
             >
               <PhoneOff className="w-7 h-7" />
               <span>Stop listening</span>
@@ -974,28 +1112,41 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
           {showListeningScreen && (
             <div
               aria-live="polite"
-              className="text-left rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-slate-950 text-white p-5 sm:p-6 space-y-3 min-h-[180px] max-h-96 overflow-y-auto"
+              className="text-left rounded-[20px] border border-[var(--ss-border)] bg-[#03040A]/90 text-[var(--ss-text)] p-5 sm:p-6 space-y-3 min-h-[180px] max-h-96 overflow-y-auto shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
             >
-              <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                Live Captions
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-[var(--ss-safe)]">
+                  Live Captions
+                </p>
+                {reconnecting && (
+                  <p className="text-xs font-semibold text-[var(--ss-warn)] flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Reconnecting…</span>
+                  </p>
+                )}
+              </div>
               {finalizedLines.length === 0 && !interimCaption ? (
-                <p className="text-xl text-slate-400 font-medium">
-                  Waiting for speech on speakerphone…
+                <p className="text-xl text-[var(--ss-text-2)] font-medium">
+                  {reconnecting ? "Reconnecting…" : "Waiting for speech on speakerphone…"}
                 </p>
               ) : (
                 <div className="space-y-3">
                   {finalizedLines.map((line, idx) => (
                     <p
                       key={idx}
-                      className="text-2xl sm:text-3xl font-bold leading-snug text-white"
+                      className="text-2xl sm:text-3xl font-bold leading-snug text-[#F2F5FF]"
                     >
                       {line}
                     </p>
                   ))}
                   {interimCaption && (
-                    <p className="text-2xl sm:text-3xl font-bold leading-snug text-amber-300">
+                    <p className="text-2xl sm:text-3xl font-bold leading-snug text-[var(--ss-warn)]">
                       {interimCaption}
+                    </p>
+                  )}
+                  {reconnecting && (
+                    <p className="text-sm font-semibold text-[var(--ss-warn)]">
+                      Reconnecting…
                     </p>
                   )}
                 </div>
@@ -1007,26 +1158,26 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
 
       {/* End-of-Call Summary & Consent Before Saving Transcript */}
       {phase === "summary" && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 sm:p-8 space-y-6">
+        <div className="ss-card p-6 sm:p-8 space-y-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+              <h2 className="font-display text-2xl font-bold text-[var(--ss-text)]">
                 Call Listening Summary
               </h2>
-              <p className="text-base text-slate-600 dark:text-slate-300 mt-1">
+              <p className="text-base text-[var(--ss-text-2)] mt-1">
                 Call audio was processed live and never stored.
               </p>
             </div>
             {latestScore && (
               <span
-                className={`px-3 py-1.5 rounded-xl text-sm font-extrabold ${
+                className={`ss-chip text-xs font-bold ${
                   latestScore.isScamProb >= 0.8 || latestScore.neonVerdict === "scam"
-                    ? "bg-[#d93025] text-white"
+                    ? "bg-[var(--ss-scam)]/20 text-[#FF8A95] border-[var(--ss-scam)]/50"
                     : latestScore.isScamProb >= 0.5 ||
                         latestScore.pauseBeforePay ||
                         latestScore.neonVerdict === "suspicious"
-                      ? "bg-[#f9ab00] text-slate-950"
-                      : "bg-[#188038] text-white"
+                      ? "bg-[var(--ss-warn)]/20 text-[var(--ss-warn)] border-[var(--ss-warn)]/50"
+                      : "bg-[var(--ss-safe)]/20 text-[var(--ss-safe)] border-[var(--ss-safe)]/50"
                 }`}
               >
                 {latestScore.isScamProb >= 0.8 || latestScore.neonVerdict === "scam"
@@ -1041,48 +1192,48 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
           </div>
 
           {latestScore && (
-            <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-5 space-y-3">
+            <div className="ss-card-subtle p-5 space-y-3">
               <div className="grid sm:grid-cols-3 gap-3 text-sm tabular-nums">
                 <div>
-                  <p className="text-slate-500 dark:text-slate-400 font-semibold">Category</p>
-                  <p className="text-base font-bold text-slate-900 dark:text-white">
+                  <p className="text-[var(--ss-text-2)] font-semibold">Category</p>
+                  <p className="text-base font-bold text-[var(--ss-text)]">
                     {t.scamTypeLabels[latestScore.scamType] || latestScore.scamType}
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500 dark:text-slate-400 font-semibold">Caller asked for</p>
-                  <p className="text-base font-bold text-slate-900 dark:text-white">
+                  <p className="text-[var(--ss-text-2)] font-semibold">Caller asked for</p>
+                  <p className="text-base font-bold text-[var(--ss-text)]">
                     {t.asksForLabels[latestScore.asksFor] || latestScore.asksFor}
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500 dark:text-slate-400 font-semibold">
+                  <p className="text-[var(--ss-text-2)] font-semibold">
                     Risk / Pressure
                   </p>
-                  <p className="text-base font-bold text-slate-900 dark:text-white">
+                  <p className="font-mono text-base font-bold text-[var(--ss-text)]">
                     {Math.round(latestScore.isScamProb * 100)}% · Pressure {latestScore.pressureScore}/2
                   </p>
                 </div>
               </div>
 
               {latestScore.neonReason && (
-                <p className="text-base font-semibold text-slate-800 dark:text-slate-200">
+                <p className="text-base font-semibold text-[var(--ss-text)]">
                   {latestScore.neonReason}
                 </p>
               )}
               {latestScore.neonWhatToDo && (
-                <p className="text-base text-slate-700 dark:text-slate-300">
-                  <strong>{t.whatToDo}:</strong> {latestScore.neonWhatToDo}
+                <p className="text-base text-[var(--ss-text-2)]">
+                  <strong className="text-[var(--ss-text)]">{t.whatToDo}:</strong> {latestScore.neonWhatToDo}
                 </p>
               )}
               {latestScore.neonRedFlags && latestScore.neonRedFlags.length > 0 && (
-                <ul className="list-disc pl-5 text-sm text-slate-700 dark:text-slate-300 space-y-1">
+                <ul className="list-disc pl-5 text-sm text-[var(--ss-text-2)] space-y-1">
                   {latestScore.neonRedFlags.map((flag, i) => (
                     <li key={i}>{flag}</li>
                   ))}
                 </ul>
               )}
-              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              <p className="font-mono text-xs text-[var(--ss-text-2)] tabular-nums">
                 triage: {latestScore.triageMode} · {latestScore.decisionLatencyMs} ms
                 {latestScore.escalatedToNeon ? " · Gemini 4 Neon checked" : ""}
               </p>
@@ -1098,12 +1249,12 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
           )}
 
           {finalizedLines.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4 space-y-2 max-h-60 overflow-y-auto">
-              <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">
+            <div className="ss-card-subtle p-4 space-y-2 max-h-60 overflow-y-auto">
+              <p className="text-xs font-bold text-[var(--ss-accent)] uppercase">
                 Captured Transcript ({finalizedLines.length} lines)
               </p>
               {finalizedLines.map((line, i) => (
-                <p key={i} className="text-base text-slate-900 dark:text-slate-100">
+                <p key={i} className="text-base text-[var(--ss-text)]">
                   {line}
                 </p>
               ))}
@@ -1111,28 +1262,28 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
           )}
 
           {savedConfirmed ? (
-            <div className="rounded-2xl bg-[#188038]/10 border border-[#188038]/40 p-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-[#188038] dark:text-emerald-400 font-bold text-base">
+            <div className="ss-card-subtle border-[var(--ss-safe)]/45 p-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-[var(--ss-safe)] font-bold text-base">
                 <CheckCircle2 className="w-5 h-5 shrink-0" />
                 <span>Transcript and verdict saved to Family History.</span>
               </div>
               <button
                 type="button"
                 onClick={handleDiscardTranscript}
-                className="min-h-[44px] px-4 rounded-xl bg-[#188038] text-white font-bold text-sm"
+                className="ss-btn-safe min-h-[44px] px-4 text-sm"
               >
                 Done
               </button>
             </div>
           ) : (
-            <div className="rounded-2xl border-2 border-[#1a73e8]/30 bg-blue-50/40 dark:bg-blue-950/30 p-5 space-y-4">
+            <div className="ss-card-subtle border-[var(--ss-primary)]/40 p-5 space-y-4">
               <div className="flex items-start gap-3">
-                <AlertTriangle className="w-6 h-6 text-[#1a73e8] shrink-0 mt-0.5" />
+                <AlertTriangle className="w-6 h-6 text-[var(--ss-accent)] shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-lg font-extrabold text-slate-900 dark:text-white">
+                  <p className="text-lg font-bold text-[var(--ss-text)]">
                     Save this transcript to Family History?
                   </p>
-                  <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
+                  <p className="text-sm text-[var(--ss-text-2)] mt-0.5">
                     With your consent, only the text transcript and safety verdict are saved. Audio
                     is never saved.
                   </p>
@@ -1144,7 +1295,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
                   type="button"
                   disabled={savingTranscript || finalizedLines.length === 0}
                   onClick={() => void handleSaveConsentedTranscript()}
-                  className="flex-1 min-h-[56px] px-5 rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] disabled:opacity-50 text-white text-lg font-bold flex items-center justify-center gap-2"
+                  className="flex-1 min-h-[56px] px-5 ss-btn-primary text-lg"
                 >
                   {savingTranscript ? (
                     <Loader2 className="w-5 h-5 animate-spin" />
@@ -1157,7 +1308,7 @@ export const LiveCallGuard: React.FC<LiveCallGuardProps> = ({
                   type="button"
                   disabled={savingTranscript}
                   onClick={handleDiscardTranscript}
-                  className="min-h-[56px] px-5 rounded-2xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-base font-bold flex items-center justify-center gap-2"
+                  className="min-h-[56px] px-5 ss-btn-ghost text-base"
                 >
                   <Trash2 className="w-5 h-5" />
                   <span>Discard</span>

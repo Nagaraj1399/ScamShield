@@ -442,8 +442,10 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
       const interactionId = startData.interactionId;
       for (let i = 0; i < 40; i++) {
         await new Promise((r) => setTimeout(r, 4000));
-        const pollResp = await fetch(
-          `/api/research-status/${encodeURIComponent(interactionId)}?lang=${language}&entity=${encodeURIComponent(entityName)}`
+        const pollResp = await fetchWithRetry(
+          `/api/research-status/${encodeURIComponent(interactionId)}?lang=${language}&entity=${encodeURIComponent(entityName)}`,
+          { method: "GET" },
+          0
         );
         const pollData = (await pollResp.json()) as {
           status?: string;
@@ -490,10 +492,14 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
       form.append("video", file);
       form.append("language", language);
 
-      const resp = await fetch("/api/video-check", {
-        method: "POST",
-        body: form,
-      });
+      const resp = await fetchWithRetry(
+        "/api/video-check",
+        {
+          method: "POST",
+          body: form,
+        },
+        0
+      );
       const data = (await resp.json()) as VideoCheckResult & {
         analysis?: CheckAnalysisResult;
         error?: string;
@@ -588,32 +594,29 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
   const verdictStyle =
     analysis?.verdict === "SCAM"
       ? {
-          bg: "bg-[#d93025]",
-          border: "border-[#d93025]",
-          soft: "bg-[#d93025]/5 dark:bg-[#d93025]/12",
+          bg: "bg-gradient-to-r from-[#D92D42] to-[#A61729] text-white shadow-[0_0_28px_rgba(255,77,94,0.38)]",
+          border: "border-[var(--ss-scam)]/55 shadow-[0_0_32px_rgba(255,77,94,0.18)]",
           label: t.verdictScam,
           Icon: ShieldAlert,
         }
       : analysis?.verdict === "SUSPICIOUS"
         ? {
-            bg: "bg-[#f9ab00]",
-            border: "border-[#f9ab00]",
-            soft: "bg-[#f9ab00]/10 dark:bg-[#f9ab00]/15",
+            bg: "bg-gradient-to-r from-[#FFB020] to-[#E08E00] text-[#03040A] shadow-[0_0_28px_rgba(255,176,32,0.34)]",
+            border: "border-[var(--ss-warn)]/55 shadow-[0_0_32px_rgba(255,176,32,0.15)]",
             label: t.verdictSuspicious,
             Icon: AlertTriangle,
           }
         : {
-            bg: "bg-[#188038]",
-            border: "border-[#188038]",
-            soft: "bg-[#188038]/5 dark:bg-[#188038]/12",
+            bg: "bg-gradient-to-r from-[#22D39A] to-[#12B882] text-[#03040A] shadow-[0_0_28px_rgba(34,211,154,0.34)]",
+            border: "border-[var(--ss-safe)]/55 shadow-[0_0_32px_rgba(34,211,154,0.15)]",
             label: t.verdictSafe,
             Icon: CheckCircle2,
           };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 pb-28 space-y-6">
+    <div className="max-w-3xl mx-auto px-4 py-6 pb-28 space-y-6 ss-enter">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold ss-gradient-text">
           {t.checkThisBtn}
         </h1>
         <VoiceInputButton
@@ -627,31 +630,31 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
       </div>
 
       {/* Input Card */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4">
+      <div className="ss-card p-5 sm:p-6 space-y-4">
         <textarea
           rows={4}
           value={textInput}
           onChange={(e) => setTextInput(e.target.value)}
           placeholder={t.checkPlaceholder}
           aria-label="Message, link, or phone number to check"
-          className="w-full rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-4 text-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#1a73e8]"
+          className="ss-input p-4 text-xl"
         />
 
         {uploadProgress > 0 && (
-          <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden">
+          <div className="w-full bg-[var(--ss-surface-2)] rounded-full h-2.5 overflow-hidden border border-[var(--ss-border)]">
             <div
-              className="bg-[#1a73e8] h-full transition-all"
+              className="bg-[var(--ss-primary)] h-full transition-all shadow-[0_0_12px_#2F5BFF]"
               style={{ width: `${uploadProgress}%` }}
             />
           </div>
         )}
 
         {(imagesData.length > 0 || audioData) && (
-          <div className="flex flex-wrap gap-2 text-sm text-slate-700 dark:text-slate-300">
+          <div className="flex flex-wrap gap-2 text-sm">
             {imagesData.map((img, idx) => (
               <span
                 key={`${img.name}-${idx}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-medium"
+                className="ss-chip"
               >
                 <span>
                   {img.name} ({img.sizeKb} KB)
@@ -660,20 +663,20 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
                   type="button"
                   aria-label={`Remove ${img.name}`}
                   onClick={() => setImagesData((prev) => prev.filter((_, i) => i !== idx))}
-                  className="text-slate-400 hover:text-[#d93025] p-0.5"
+                  className="text-[var(--ss-text-2)] hover:text-[var(--ss-scam)] p-0.5"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </span>
             ))}
             {audioData && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-medium">
+              <span className="ss-chip">
                 <span>Audio: {audioData.name}</span>
                 <button
                   type="button"
                   aria-label="Remove audio"
                   onClick={() => setAudioData(null)}
-                  className="text-slate-400 hover:text-[#d93025] p-0.5"
+                  className="text-[var(--ss-text-2)] hover:text-[var(--ss-scam)] p-0.5"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -696,15 +699,15 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
             (audioData ? 1 : 0);
           if (totalItems < 2) return null;
           return (
-            <p className="text-xs font-semibold text-[#1a73e8] dark:text-blue-400">
+            <p className="text-xs font-semibold text-[var(--ss-accent)]">
               {totalItems} items detected — ScamShield will inspect each item in parallel.
             </p>
           );
         })()}
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <label className="min-h-[56px] px-4 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100 cursor-pointer">
-            <ImageIcon className="w-5 h-5 text-[#1a73e8] shrink-0" />
+          <label className="min-h-[56px] px-4 rounded-xl border border-[var(--ss-border)] bg-[var(--ss-surface-2)] hover:border-[var(--ss-accent)]/45 flex items-center justify-center gap-2 text-base font-semibold text-[var(--ss-text)] cursor-pointer transition-colors">
+            <ImageIcon className="w-5 h-5 text-[var(--ss-accent)] shrink-0" />
             <span>
               {imagesData.length > 0
                 ? `${t.uploadScreenshot} (${imagesData.length}/5)`
@@ -719,14 +722,14 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
             />
           </label>
 
-          <label className="min-h-[56px] px-4 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100 cursor-pointer">
-            <Mic className="w-5 h-5 text-[#1a73e8] shrink-0" />
+          <label className="min-h-[56px] px-4 rounded-xl border border-[var(--ss-border)] bg-[var(--ss-surface-2)] hover:border-[var(--ss-accent)]/45 flex items-center justify-center gap-2 text-base font-semibold text-[var(--ss-text)] cursor-pointer transition-colors">
+            <Mic className="w-5 h-5 text-[var(--ss-accent)] shrink-0" />
             <span>{t.uploadAudio}</span>
             <input type="file" accept="audio/*" onChange={handleAudioPick} className="hidden" />
           </label>
 
-          <label className="col-span-2 sm:col-span-1 min-h-[56px] px-4 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center justify-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100 cursor-pointer">
-            <FileVideo className="w-5 h-5 text-[#d93025] shrink-0" />
+          <label className="col-span-2 sm:col-span-1 min-h-[56px] px-4 rounded-xl border border-[var(--ss-border)] bg-[var(--ss-surface-2)] hover:border-[var(--ss-scam)]/50 flex items-center justify-center gap-2 text-base font-semibold text-[var(--ss-text)] cursor-pointer transition-colors">
+            <FileVideo className="w-5 h-5 text-[var(--ss-scam)] shrink-0" />
             <span>{t.videoCheckBtn}</span>
             <input type="file" accept="video/*" onChange={handleVideoPick} className="hidden" />
           </label>
@@ -736,7 +739,7 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
           type="button"
           onClick={() => void runCheck()}
           disabled={loading}
-          className="w-full min-h-[64px] rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] disabled:opacity-60 text-white text-xl font-extrabold flex items-center justify-center gap-3 transition-colors"
+          className="w-full min-h-[64px] ss-btn-primary text-xl"
         >
           {loading ? (
             <>
@@ -754,10 +757,10 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
 
       {/* Loading Skeleton */}
       {loading && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4 animate-pulse">
-          <div className="h-10 bg-slate-200 dark:bg-slate-800 rounded-xl w-2/3" />
-          <div className="h-6 bg-slate-100 dark:bg-slate-800/70 rounded-lg w-full" />
-          <div className="h-6 bg-slate-100 dark:bg-slate-800/70 rounded-lg w-5/6" />
+        <div className="ss-card p-6 space-y-4 animate-pulse">
+          <div className="h-10 bg-[#1D2246] rounded-xl w-2/3" />
+          <div className="h-6 bg-[#13162F] rounded-lg w-full" />
+          <div className="h-6 bg-[#13162F] rounded-lg w-5/6" />
         </div>
       )}
 
@@ -765,15 +768,15 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
       {errorMsg && (
         <div
           role="alert"
-          className="rounded-2xl border border-[#d93025]/40 bg-[#d93025]/5 dark:bg-[#d93025]/12 p-6 space-y-4"
+          className="ss-card border-[var(--ss-scam)]/50 p-6 space-y-4"
         >
-          <h2 className="text-xl font-bold text-[#d93025] dark:text-red-400">{t.errorTitle}</h2>
-          <p className="text-lg text-slate-800 dark:text-slate-200">{t.errorBody}</p>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{errorMsg}</p>
+          <h2 className="font-display text-xl font-bold text-[#FF7A87]">{t.errorTitle}</h2>
+          <p className="text-lg text-[var(--ss-text)]">{t.errorBody}</p>
+          <p className="text-sm text-[var(--ss-text-2)]">{errorMsg}</p>
           <button
             type="button"
             onClick={() => void runCheck()}
-            className="min-h-[56px] px-6 rounded-2xl bg-[#d93025] text-white text-lg font-bold"
+            className="ss-btn-danger min-h-[52px] px-6 text-lg"
           >
             {t.retry}
           </button>
@@ -782,20 +785,18 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
 
       {/* Giant Verdict Card */}
       {analysis && (
-        <div className={`rounded-2xl border-2 ${verdictStyle.border} ${verdictStyle.soft} p-6 sm:p-7 space-y-5`}>
+        <div className={`ss-card border ${verdictStyle.border} p-6 sm:p-7 space-y-5 ss-enter`}>
           {/* Top Verdict Banner */}
           <div
-            className={`${verdictStyle.bg} ${
-              analysis.verdict === "SUSPICIOUS" ? "text-slate-950" : "text-white"
-            } rounded-2xl p-5 flex items-center justify-between gap-4`}
+            className={`${verdictStyle.bg} rounded-2xl p-5 flex items-center justify-between gap-4`}
           >
             <div className="flex items-center gap-3">
               <verdictStyle.Icon className="w-10 h-10 shrink-0" />
               <div>
-                <p className="font-display text-2xl sm:text-3xl font-extrabold">
+                <p className="font-display text-2xl sm:text-3xl font-bold">
                   {verdictStyle.label}
                 </p>
-                <p className="text-base font-semibold opacity-95 mt-0.5">
+                <p className="text-base font-semibold opacity-90 mt-0.5">
                   {t.scamTypeLabels[analysis.scamType] || analysis.scamType}
                 </p>
               </div>
@@ -805,7 +806,7 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
               type="button"
               onClick={() => void handleSpeakVerdict(analysis)}
               aria-label={isSpeaking ? t.stopReading : t.readAloud}
-              className="min-h-[52px] px-4 rounded-xl bg-white/20 hover:bg-white/30 font-bold flex items-center gap-2 shrink-0"
+              className="min-h-[52px] px-4 rounded-xl bg-black/20 hover:bg-black/30 font-bold flex items-center gap-2 shrink-0"
             >
               {isSpeaking ? <VolumeX className="w-6 h-6" /> : <Volume2 className="w-6 h-6" />}
               <span className="hidden sm:inline">{isSpeaking ? t.stopReading : t.readAloud}</span>
@@ -814,55 +815,49 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
 
           {/* Pattern Memory Alert */}
           {patternMatchCount > 0 && (
-            <div className="rounded-2xl bg-[#d93025] text-white px-5 py-3.5 text-lg font-bold flex items-center gap-2.5">
-              <AlertTriangle className="w-6 h-6 shrink-0" />
+            <div className="rounded-2xl bg-[var(--ss-scam)]/20 border border-[var(--ss-scam)]/55 text-[#FFD7DC] px-5 py-3.5 text-lg font-bold flex items-center gap-2.5">
+              <AlertTriangle className="w-6 h-6 text-[var(--ss-scam)] shrink-0" />
               <span>
-                Reported in {patternMatchCount} earlier scam{patternMatchCount > 1 ? "s" : ""}
+                Reported in <span className="font-mono">{patternMatchCount}</span> earlier scam
+                {patternMatchCount > 1 ? "s" : ""}
               </span>
             </div>
           )}
 
           {/* Metadata Line (· separators, latency & triage badge) */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-slate-600 dark:text-slate-300 tabular-nums">
-            <span>Decision: {analysis.decisionLatencyMs} ms</span>
-            <span aria-hidden="true">·</span>
-            <span>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold font-mono tabular-nums">
+            <span className="ss-chip text-xs">Decision: {analysis.decisionLatencyMs} ms</span>
+            <span className="ss-chip text-xs">
               {analysis.triageMode === "hydrogen" ? "triage: hydrogen" : "triage: decision-1"}
             </span>
             {analysis.escalatedToNeon && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-[#1a73e8] dark:text-blue-400 font-semibold">
-                  Deep check: Gemini 4 Neon
-                </span>
-              </>
+              <span className="ss-chip text-xs text-[var(--ss-accent)] border-[var(--ss-primary)]/45">
+                Deep check: Gemini 4 Neon
+              </span>
             )}
             {analysis.extracted.amount_inr > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="text-[#d93025] dark:text-red-400 font-bold">
-                  {formatRegionAmount(analysis.extracted.amount_inr, family.region)}
-                </span>
-              </>
+              <span className="ss-chip text-xs text-[#FF8A95] border-[var(--ss-scam)]/45">
+                {formatRegionAmount(analysis.extracted.amount_inr, family.region)}
+              </span>
             )}
           </div>
 
           {/* 2-line Reason + What to do + Remember Tip */}
-          <div className="space-y-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
-            <p className="text-xl text-slate-900 dark:text-white leading-relaxed font-medium">
+          <div className="space-y-4 ss-card-subtle p-5">
+            <p className="text-xl text-[var(--ss-text)] leading-relaxed font-medium">
               {analysis.reasonLocal}
             </p>
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-              <p className="text-sm font-bold text-[#1a73e8] dark:text-blue-400 mb-1">{t.whatToDo}</p>
-              <p className="text-lg text-slate-800 dark:text-slate-200 leading-relaxed">
+            <div className="pt-3 border-t border-[var(--ss-border)]">
+              <p className="text-sm font-bold text-[var(--ss-accent)] mb-1">{t.whatToDo}</p>
+              <p className="text-lg text-[var(--ss-text-2)] leading-relaxed">
                 {analysis.whatToDoLocal}
               </p>
             </div>
-            <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-              <p className="text-sm font-bold text-[#188038] dark:text-emerald-400 mb-1">
+            <div className="pt-3 border-t border-[var(--ss-border)]">
+              <p className="text-sm font-bold text-[var(--ss-safe)] mb-1">
                 {t.rememberThis}
               </p>
-              <p className="text-lg font-semibold text-slate-900 dark:text-white">
+              <p className="text-lg font-semibold text-[var(--ss-text)]">
                 {analysis.rememberTipLocal}
               </p>
             </div>
@@ -877,7 +872,7 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
                   href={regionCfg.helplineHref}
                   target={regionCfg.helplineIsExternal ? "_blank" : undefined}
                   rel={regionCfg.helplineIsExternal ? "noopener noreferrer" : undefined}
-                  className="min-h-[64px] px-5 rounded-2xl bg-[#d93025] hover:bg-[#b72219] text-white text-xl font-extrabold flex items-center justify-center gap-3"
+                  className="min-h-[64px] px-5 ss-btn-danger text-xl"
                 >
                   {regionCfg.helplineIsExternal ? (
                     <ExternalLink className="w-6 h-6 shrink-0" />
@@ -888,7 +883,7 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
                 </a>
                 <a
                   href={`tel:${family.guardianPhone}`}
-                  className="min-h-[64px] px-5 rounded-2xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white text-xl font-extrabold flex items-center justify-center gap-3 border border-slate-700"
+                  className="min-h-[64px] px-5 ss-btn-primary text-xl"
                 >
                   <PhoneCall className="w-6 h-6 shrink-0" />
                   <span>
@@ -903,20 +898,20 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
           <button
             type="button"
             onClick={() => void handleUrgentSentMoney()}
-            className="w-full min-h-[60px] rounded-2xl border-2 border-[#d93025] bg-white dark:bg-slate-900 hover:bg-[#d93025]/5 text-[#d93025] dark:text-red-400 text-xl font-extrabold transition-colors"
+            className="w-full min-h-[60px] rounded-xl border-2 border-[var(--ss-scam)]/60 bg-[var(--ss-scam)]/10 hover:bg-[var(--ss-scam)]/20 text-[#FF8A95] text-xl font-bold transition-colors"
           >
             {t.sentMoneyBtn}
           </button>
 
           {showUrgentSteps && (
-            <div className="rounded-2xl bg-[#d93025] text-white p-5 space-y-3">
-              <p className="text-xl font-extrabold">{t.sentMoneyUrgentTitle}</p>
+            <div className="ss-card border-[var(--ss-scam)]/60 bg-[#3A0C16]/85 text-[#F2F5FF] p-5 space-y-3">
+              <p className="text-xl font-bold text-[#FF8A95]">{t.sentMoneyUrgentTitle}</p>
               {getRegionConfig(family.region).sentMoneySteps.map((step, i) => (
                 <p key={i} className="text-lg leading-snug">
                   {step}
                 </p>
               ))}
-              <p className="text-sm font-semibold text-red-100 pt-1 flex items-center gap-1.5">
+              <p className="text-sm font-semibold text-[var(--ss-safe)] pt-1 flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 shrink-0" />
                 <span>URGENT alert sent to {family.guardianName}</span>
               </p>
@@ -931,7 +926,7 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
                 type="button"
                 onClick={() => void inspectLinkInSandbox(lnk)}
                 disabled={linkXrayLoading}
-                className="min-h-[56px] px-5 rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] text-white text-lg font-bold flex items-center gap-2"
+                className="min-h-[56px] px-5 ss-btn-primary text-lg"
               >
                 {linkXrayLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Microscope className="w-5 h-5" />}
                 <span>
@@ -951,9 +946,9 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
                       analysis.extracted.english_text
                     )
                   }
-                  className="min-h-[56px] px-5 rounded-2xl border border-[#1a73e8] text-[#1a73e8] dark:text-blue-400 bg-white dark:bg-slate-900 hover:bg-[#1a73e8]/5 text-lg font-bold flex items-center gap-2"
+                  className="min-h-[56px] px-5 ss-btn-ghost text-lg"
                 >
-                  <SearchCheck className="w-5 h-5" />
+                  <SearchCheck className="w-5 h-5 text-[var(--ss-accent)]" />
                   <span>{t.researchBtn}</span>
                 </button>
               )}
@@ -976,9 +971,9 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
           />
 
           {/* Feedback Section */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+          <div className="ss-card-subtle p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-lg font-semibold text-slate-800 dark:text-slate-100">
+              <span className="text-lg font-semibold text-[var(--ss-text)]">
                 {t.wasHelpful}
               </span>
               <div className="flex gap-2">
@@ -992,10 +987,8 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
                       onToast?.("Thank you for your feedback", "success");
                     }
                   }}
-                  className={`min-h-[48px] px-4 rounded-xl border flex items-center gap-2 font-bold ${
-                    helpfulVote === "up"
-                      ? "bg-[#188038] text-white border-[#188038]"
-                      : "border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                  className={`min-h-[48px] px-4 ${
+                    helpfulVote === "up" ? "ss-btn-safe" : "ss-btn-ghost"
                   }`}
                 >
                   <ThumbsUp className="w-5 h-5" />
@@ -1010,10 +1003,8 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
                       onToast?.("Feedback recorded", "info");
                     }
                   }}
-                  className={`min-h-[48px] px-4 rounded-xl border flex items-center gap-2 font-bold ${
-                    helpfulVote === "down"
-                      ? "bg-[#d93025] text-white border-[#d93025]"
-                      : "border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                  className={`min-h-[48px] px-4 ${
+                    helpfulVote === "down" ? "ss-btn-danger" : "ss-btn-ghost"
                   }`}
                 >
                   <ThumbsDown className="w-5 h-5" />
@@ -1021,8 +1012,8 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <span className="text-lg font-semibold text-slate-800 dark:text-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--ss-border)]">
+              <span className="text-lg font-semibold text-[var(--ss-text)]">
                 {t.reallyScam}
               </span>
               <div className="flex gap-2">
@@ -1037,10 +1028,8 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
                         onToast?.("Thank you for confirming", "success");
                       }
                     }}
-                    className={`min-h-[48px] px-4 rounded-xl border text-base font-bold ${
-                      scamVote === opt
-                        ? "bg-[#1a73e8] text-white border-[#1a73e8]"
-                        : "border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className={`min-h-[48px] px-4 text-base ${
+                      scamVote === opt ? "ss-btn-primary" : "ss-btn-ghost"
                     }`}
                   >
                     {opt === "yes" ? t.yes : opt === "no" ? t.no : t.notSure}
@@ -1054,19 +1043,19 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
 
       {/* Link X-Ray Result Card */}
       {linkXrayLoading && (
-        <div className="rounded-2xl border border-[#1a73e8]/30 bg-blue-50/50 dark:bg-blue-950/30 p-6 flex items-center gap-3 text-lg font-semibold text-[#1a73e8] dark:text-blue-300">
-          <Loader2 className="w-6 h-6 animate-spin" />
+        <div className="ss-card border-[var(--ss-primary)]/40 p-6 flex items-center gap-3 text-lg font-semibold text-[var(--ss-accent)]">
+          <Loader2 className="w-6 h-6 animate-spin text-[var(--ss-primary)]" />
           <span>Opening link inside isolated cloud sandbox — the parent's phone stays safe…</span>
         </div>
       )}
       {linkXrayError && (
-        <div className="rounded-2xl border border-[#f9ab00] bg-amber-50 dark:bg-amber-950/30 p-5 flex items-center justify-between gap-4">
-          <span className="text-lg font-semibold text-slate-900 dark:text-amber-200">{linkXrayError}</span>
+        <div className="ss-card border-[var(--ss-warn)]/55 p-5 flex items-center justify-between gap-4">
+          <span className="text-lg font-semibold text-[var(--ss-warn)]">{linkXrayError}</span>
           {analysis?.extracted.links[0] && (
             <button
               type="button"
               onClick={() => void inspectLinkInSandbox(analysis.extracted.links[0])}
-              className="min-h-[48px] px-4 rounded-xl bg-slate-900 text-white font-bold"
+              className="ss-btn-ghost min-h-[48px] px-4"
             >
               {t.retry}
             </button>
@@ -1074,74 +1063,77 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
         </div>
       )}
       {linkXray && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+        <div className="ss-card p-6 space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="font-display text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <h3 className="font-display text-xl font-bold text-[var(--ss-text)] flex items-center gap-2">
               {linkXray.verdict === "SCAM" ? (
-                <ShieldAlert className="w-6 h-6 text-[#d93025]" />
+                <ShieldAlert className="w-6 h-6 text-[var(--ss-scam)]" />
               ) : linkXray.verdict === "SUSPICIOUS" ? (
-                <AlertTriangle className="w-6 h-6 text-[#f9ab00]" />
+                <AlertTriangle className="w-6 h-6 text-[var(--ss-warn)]" />
               ) : (
-                <CheckCircle2 className="w-6 h-6 text-[#188038]" />
+                <CheckCircle2 className="w-6 h-6 text-[var(--ss-safe)]" />
               )}
               <span>Link X-Ray · {linkXray.verdict}</span>
             </h3>
-            <span className="text-sm text-slate-500 dark:text-slate-400">Sandboxed Inspection</span>
+            <span className="ss-chip text-xs text-[var(--ss-accent)]">Sandboxed Inspection</span>
           </div>
-          <p className="text-lg text-slate-800 dark:text-slate-200">{linkXray.summaryLocal}</p>
-          <div className="grid sm:grid-cols-2 gap-3 text-sm bg-slate-50 dark:bg-slate-800 rounded-2xl p-4 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
+          <p className="text-lg text-[var(--ss-text)]">{linkXray.summaryLocal}</p>
+          <div className="grid sm:grid-cols-2 gap-3 text-sm ss-card-subtle p-4 text-[var(--ss-text)]">
             <div className="sm:col-span-2">
-              <span className="text-slate-500 dark:text-slate-400">Final URL (not clickable for safety):</span>{" "}
-              <code className="font-mono font-bold break-all select-all">{linkXray.finalUrl}</code>
+              <span className="text-[var(--ss-text-2)]">Final URL (not clickable for safety):</span>{" "}
+              <code className="font-mono font-bold text-[var(--ss-accent)] break-all select-all">
+                {linkXray.finalUrl}
+              </code>
             </div>
             {linkXray.pageTitle && !/^(unknown|none|n\/a)$/i.test(linkXray.pageTitle.trim()) && (
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Page title:</span>{" "}
+                <span className="text-[var(--ss-text-2)]">Page title:</span>{" "}
                 <strong>{linkXray.pageTitle}</strong>
               </div>
             )}
             {linkXray.domainAge && !/^(unknown|unavailable|none|n\/a)$/i.test(linkXray.domainAge.trim()) && (
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Domain age:</span>{" "}
-                <strong>{linkXray.domainAge}</strong>
+                <span className="text-[var(--ss-text-2)]">Domain age:</span>{" "}
+                <strong className="font-mono">{linkXray.domainAge}</strong>
               </div>
             )}
             <div>
-              <span className="text-slate-500 dark:text-slate-400">Asks bank/UPI/OTP:</span>{" "}
-              <strong className={linkXray.asksLoginOrOtp ? "text-[#d93025] dark:text-red-400" : ""}>
+              <span className="text-[var(--ss-text-2)]">Asks bank/UPI/OTP:</span>{" "}
+              <strong className={linkXray.asksLoginOrOtp ? "text-[#FF7A87]" : "text-[var(--ss-safe)]"}>
                 {linkXray.asksLoginOrOtp ? "YES (Risk)" : "No"}
               </strong>
             </div>
             <div>
-              <span className="text-slate-500 dark:text-slate-400">Downloads APK/app:</span>{" "}
-              <strong className={linkXray.downloadsApk ? "text-[#d93025] dark:text-red-400" : ""}>
+              <span className="text-[var(--ss-text-2)]">Downloads APK/app:</span>{" "}
+              <strong className={linkXray.downloadsApk ? "text-[#FF7A87]" : "text-[var(--ss-safe)]"}>
                 {linkXray.downloadsApk ? "YES (Risk)" : "No"}
               </strong>
             </div>
             <div>
-              <span className="text-slate-500 dark:text-slate-400">Requests payment:</span>{" "}
-              <strong className={linkXray.requestsPayment ? "text-[#d93025] dark:text-red-400" : ""}>
+              <span className="text-[var(--ss-text-2)]">Requests payment:</span>{" "}
+              <strong className={linkXray.requestsPayment ? "text-[#FF7A87]" : "text-[var(--ss-safe)]"}>
                 {linkXray.requestsPayment ? "YES (Risk)" : "No"}
               </strong>
             </div>
             {linkXray.imitatedBrand && !/^(none|unknown|n\/a)$/i.test(linkXray.imitatedBrand.trim()) && (
               <div>
-                <span className="text-slate-500 dark:text-slate-400">Imitated brand:</span>{" "}
-                <strong className="text-[#d93025] dark:text-red-400">{linkXray.imitatedBrand}</strong>
+                <span className="text-[var(--ss-text-2)]">Imitated brand:</span>{" "}
+                <strong className="text-[#FF7A87]">{linkXray.imitatedBrand}</strong>
               </div>
             )}
           </div>
           {linkXray.redirectChain.length > 0 && (
-            <div className="text-sm text-slate-600 dark:text-slate-300 break-all">
-              <span className="font-semibold">Redirect chain:</span> {linkXray.redirectChain.join(" → ")}
+            <div className="text-sm text-[var(--ss-text-2)] break-all font-mono">
+              <span className="font-sans font-semibold text-[var(--ss-text)]">Redirect chain:</span>{" "}
+              {linkXray.redirectChain.join(" → ")}
             </div>
           )}
           {linkXray.screenshotUrl && !xrayScreenshotFailed && (
             <div className="space-y-1.5">
-              <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+              <p className="text-xs font-bold text-[var(--ss-text-2)]">
                 Landing page screenshot (captured inside isolated sandbox)
               </p>
-              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-950">
+              <div className="rounded-xl overflow-hidden border border-[var(--ss-border)] bg-[#03040A]">
                 <img
                   src={linkXray.screenshotUrl}
                   alt="Sandboxed landing page preview"
@@ -1157,21 +1149,21 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
 
       {/* Investment Legitimacy Deep Research Card */}
       {researchLoading && (
-        <div className="rounded-2xl border border-[#1a73e8]/30 bg-blue-50/50 dark:bg-blue-950/30 p-6 space-y-2">
-          <div className="flex items-center gap-3 text-lg font-bold text-[#1a73e8] dark:text-blue-300">
-            <Loader2 className="w-6 h-6 animate-spin" />
+        <div className="ss-card border-[var(--ss-primary)]/40 p-6 space-y-2">
+          <div className="flex items-center gap-3 text-lg font-bold text-[var(--ss-accent)]">
+            <Loader2 className="w-6 h-6 animate-spin text-[var(--ss-primary)]" />
             <span>Researching SEBI/RBI registration & fraud warnings…</span>
           </div>
           {researchThoughts.map((th, idx) => (
-            <p key={idx} className="text-sm text-slate-600 dark:text-slate-300">
+            <p key={idx} className="text-sm text-[var(--ss-text-2)]">
               • {th}
             </p>
           ))}
         </div>
       )}
       {researchError && (
-        <div className="rounded-2xl border border-[#f9ab00] bg-amber-50 dark:bg-amber-950/30 p-5 flex items-center justify-between gap-4">
-          <span className="text-lg font-semibold text-slate-900 dark:text-amber-200">{researchError}</span>
+        <div className="ss-card border-[var(--ss-warn)]/55 p-5 flex items-center justify-between gap-4">
+          <span className="text-lg font-semibold text-[var(--ss-warn)]">{researchError}</span>
           <button
             type="button"
             onClick={() =>
@@ -1180,40 +1172,40 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
                 analysis?.extracted.english_text || ""
               )
             }
-            className="min-h-[48px] px-4 rounded-xl bg-slate-900 text-white font-bold"
+            className="ss-btn-ghost min-h-[48px] px-4"
           >
             {t.retry}
           </button>
         </div>
       )}
       {researchReport && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+        <div className="ss-card p-6 space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+            <h3 className="font-display text-xl font-bold text-[var(--ss-text)]">
               Legitimacy Report: {researchReport.entityName}
             </h3>
-            <span className="text-sm font-bold text-[#d93025] dark:text-red-400 uppercase">
+            <span className="ss-chip text-xs text-[#FF8A95] border-[var(--ss-scam)]/45 uppercase">
               {researchReport.isRegistered}
             </span>
           </div>
-          <p className="text-lg text-slate-800 dark:text-slate-200">{researchReport.summaryLocal}</p>
+          <p className="text-lg text-[var(--ss-text)]">{researchReport.summaryLocal}</p>
           {researchReport.findings.length > 0 && (
-            <ul className="space-y-1.5 text-base text-slate-700 dark:text-slate-300 list-disc pl-5">
+            <ul className="space-y-1.5 text-base text-[var(--ss-text-2)] list-disc pl-5">
               {researchReport.findings.map((f, idx) => (
                 <li key={idx}>{f}</li>
               ))}
             </ul>
           )}
           {researchReport.citations.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
-              <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Citations</p>
+            <div className="pt-2 border-t border-[var(--ss-border)] space-y-1">
+              <p className="text-xs font-bold text-[var(--ss-text-2)]">Citations</p>
               {researchReport.citations.map((c, idx) => (
                 <a
                   key={idx}
                   href={c.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 text-sm text-[#1a73e8] dark:text-blue-400 hover:underline"
+                  className="flex items-center gap-1.5 text-sm text-[var(--ss-accent)] hover:text-[var(--ss-text)] hover:underline"
                 >
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">{c.title || c.url}</span>
@@ -1226,8 +1218,8 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
 
       {/* Video-Call Digital Arrest Detector */}
       {(videoFileUrl || videoLoading || videoResult || videoError) && (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
-          <h3 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
+        <div className="ss-card p-6 space-y-4">
+          <h3 className="font-display text-xl font-bold text-[var(--ss-text)]">
             Video-Call Digital Arrest Detector
           </h3>
           {videoFileUrl && (
@@ -1235,27 +1227,27 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
               ref={videoElRef}
               src={videoFileUrl}
               controls
-              className="w-full rounded-2xl bg-black max-h-[340px]"
+              className="w-full rounded-2xl bg-[#03040A] border border-[var(--ss-border)] max-h-[340px]"
             />
           )}
           {videoLoading && (
-            <div className="flex items-center gap-3 text-lg font-semibold text-[#1a73e8] dark:text-blue-400">
-              <Loader2 className="w-6 h-6 animate-spin" />
+            <div className="flex items-center gap-3 text-lg font-semibold text-[var(--ss-accent)]">
+              <Loader2 className="w-6 h-6 animate-spin text-[var(--ss-primary)]" />
               <span>Analyzing video frames & audio with Gemini 4 Neon…</span>
             </div>
           )}
           {videoError && (
-            <p className="text-lg font-semibold text-[#d93025] dark:text-red-400">{videoError}</p>
+            <p className="text-lg font-semibold text-[#FF7A87]">{videoError}</p>
           )}
           {videoResult && (
             <div className="space-y-4">
-              <div className="text-xl font-extrabold text-slate-900 dark:text-white">
+              <div className="font-display text-xl font-bold text-[var(--ss-text)]">
                 Verdict: {videoResult.overallVerdict}
               </div>
-              <p className="text-lg text-slate-800 dark:text-slate-200">{videoResult.summaryLocal}</p>
+              <p className="text-lg text-[var(--ss-text-2)]">{videoResult.summaryLocal}</p>
               {videoResult.flags.length > 0 && (
                 <div className="space-y-2">
-                  <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
+                  <p className="text-sm font-bold text-[var(--ss-text-2)]">
                     Red-flag timeline (tap to jump)
                   </p>
                   {videoResult.flags.map((flag, i) => (
@@ -1268,14 +1260,14 @@ export const CheckScreen: React.FC<CheckScreenProps> = ({
                           void videoElRef.current.play();
                         }
                       }}
-                      className="w-full text-left p-4 rounded-2xl border border-[#d93025]/30 bg-[#d93025]/5 dark:bg-[#d93025]/12 hover:bg-[#d93025]/10 transition-colors flex items-start gap-3"
+                      className="w-full text-left p-4 rounded-2xl border border-[var(--ss-scam)]/35 bg-[var(--ss-scam)]/10 hover:bg-[var(--ss-scam)]/18 transition-colors flex items-start gap-3"
                     >
-                      <span className="font-mono font-bold text-[#d93025] dark:text-red-400 shrink-0">
+                      <span className="font-mono font-bold text-[#FF7A87] shrink-0">
                         {flag.timestampLabel}
                       </span>
                       <div>
-                        <p className="font-bold text-slate-900 dark:text-white">{flag.category}</p>
-                        <p className="text-base text-slate-700 dark:text-slate-300">{flag.evidence}</p>
+                        <p className="font-bold text-[var(--ss-text)]">{flag.category}</p>
+                        <p className="text-base text-[var(--ss-text-2)]">{flag.evidence}</p>
                       </div>
                     </button>
                   ))}

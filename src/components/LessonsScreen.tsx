@@ -65,14 +65,14 @@ export const LessonsScreen: React.FC<LessonsScreenProps> = ({ language }) => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-6 pb-28 space-y-6">
+    <div className="max-w-3xl mx-auto px-4 py-6 pb-28 space-y-6 ss-enter">
       <div className="flex items-center gap-3">
-        <BookOpen className="w-8 h-8 text-[#1a73e8] dark:text-blue-400" />
+        <BookOpen className="w-8 h-8 text-[#87B9DB]" />
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold ss-gradient-text">
             Safety Lessons
           </h1>
-          <p className="text-base text-slate-600 dark:text-slate-300">
+          <p className="text-base text-[#A9B6D3]">
             Tap Read aloud on any card to hear it in {t.voiceLanguageLabels[language]}
           </p>
         </div>
@@ -80,24 +80,27 @@ export const LessonsScreen: React.FC<LessonsScreenProps> = ({ language }) => {
 
       {loading && (
         <div className="space-y-4">
-          <div className="flex items-center gap-3 text-lg font-semibold text-[#1a73e8] dark:text-blue-400">
-            <Loader2 className="w-6 h-6 animate-spin" />
+          <div className="flex items-center gap-3 text-lg font-semibold text-[#87B9DB]">
+            <Loader2 className="w-6 h-6 animate-spin text-[#2F5BFF]" />
             <span>Loading 8 voice safety lessons…</span>
           </div>
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-44 rounded-2xl bg-slate-200/70 dark:bg-slate-800 animate-pulse" />
+            <div
+              key={i}
+              className="h-44 rounded-2xl bg-[#13162F]/80 border border-[rgba(135,185,219,0.14)] animate-pulse"
+            />
           ))}
         </div>
       )}
 
       {error && (
-        <div className="rounded-2xl border border-[#d93025]/40 bg-[#d93025]/5 p-6 space-y-3">
-          <p className="text-xl font-bold text-[#d93025] dark:text-red-400">{t.errorTitle}</p>
-          <p className="text-base text-slate-700 dark:text-slate-300">{error}</p>
+        <div className="ss-card border-[#FF4D5E]/45 bg-[#FF4D5E]/10 p-6 space-y-3">
+          <p className="text-xl font-bold text-[#FF4D5E]">{t.errorTitle}</p>
+          <p className="text-base text-[#F2F5FF]">{error}</p>
           <button
             type="button"
             onClick={() => void loadLessons()}
-            className="min-h-[52px] px-6 rounded-xl bg-[#d93025] text-white font-bold"
+            className="ss-btn-danger min-h-[52px] px-6 rounded-xl font-bold"
           >
             {t.retry}
           </button>
@@ -107,45 +110,42 @@ export const LessonsScreen: React.FC<LessonsScreenProps> = ({ language }) => {
       {!loading && !error && (
         <div className="space-y-5">
           {lessons.map((lesson, idx) => (
-            <article
-              key={lesson.scamType + idx}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4"
-            >
+            <article key={lesson.scamType + idx} className="ss-card p-6 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <h2 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+                <h2 className="font-display text-2xl font-bold text-[#F2F5FF]">
                   {lesson.title}
                 </h2>
                 <button
                   type="button"
                   onClick={() => void togglePlay(idx, lesson)}
-                  className="min-h-[56px] px-5 rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] text-white font-bold flex items-center gap-2 shrink-0"
+                  className="ss-btn-primary min-h-[56px] px-5 rounded-2xl font-bold shrink-0"
                 >
                   {playingIdx === idx ? <VolumeX className="w-6 h-6" /> : <Volume2 className="w-6 h-6" />}
                   <span>{playingIdx === idx ? t.stopReading : t.readAloud}</span>
                 </button>
               </div>
 
-              <p className="text-xl text-slate-800 dark:text-slate-200 leading-relaxed">
+              <p className="text-xl text-[#F2F5FF] leading-relaxed">
                 {lesson.howItWorks}
               </p>
 
-              <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-[#f9ab00]/40 rounded-2xl p-4">
-                <p className="text-sm font-bold text-slate-700 dark:text-amber-300 mb-2 flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-[#f9ab00]" />
+              <div className="bg-[#FFB020]/10 border border-[#FFB020]/40 rounded-2xl p-4">
+                <p className="text-sm font-bold text-[#FFB020] mb-2 flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-[#FFB020]" />
                   <span>Warning signs</span>
                 </p>
-                <ul className="space-y-1.5 text-lg text-slate-800 dark:text-slate-200 list-disc pl-5">
+                <ul className="space-y-1.5 text-lg text-[#F2F5FF] list-disc pl-5">
                   {lesson.warningSigns.map((sign, sIdx) => (
                     <li key={sIdx}>{sign}</li>
                   ))}
                 </ul>
               </div>
 
-              <p className="text-lg font-semibold text-[#188038] dark:text-emerald-400">
+              <p className="text-lg font-semibold text-[#22D39A]">
                 {lesson.whatToDo}
               </p>
-              <p className="text-base font-bold text-slate-700 dark:text-slate-300 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#188038] shrink-0" />
+              <p className="text-base font-bold text-[#A9B6D3] pt-3 border-t border-[rgba(135,185,219,0.14)] flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[#22D39A] shrink-0" />
                 <span>{lesson.rememberTip}</span>
               </p>
             </article>

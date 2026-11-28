@@ -3,12 +3,11 @@ import {
   Check,
   ClipboardList,
   Copy,
-  Moon,
   RotateCcw,
   Settings as SettingsIcon,
   Share2,
-  Sun,
   Trash2,
+  Type,
 } from "lucide-react";
 import QRCode from "qrcode";
 import {
@@ -28,23 +27,31 @@ import {
 } from "../services/firestoreService.ts";
 import { ConfirmDialog } from "./ToastAndDialog.tsx";
 
+export type TextSizeOption = "normal" | "large" | "xlarge";
+
 interface SettingsScreenProps {
   family: FamilyDoc;
   language: AppLanguage;
   onLanguageChange: (lang: AppLanguage) => void;
-  theme: "light" | "dark";
-  onToggleTheme: () => void;
+  textSize: TextSizeOption;
+  onTextSizeChange: (size: TextSizeOption) => void;
   pilotStudies: PilotStudyDoc[];
   onFamilyDeleted: () => void;
   onToast?: (text: string, tone?: "success" | "error" | "info") => void;
 }
 
+const TEXT_SIZE_OPTIONS: Array<{ id: TextSizeOption; label: string; scale: string }> = [
+  { id: "normal", label: "Normal", scale: "100%" },
+  { id: "large", label: "Large", scale: "112.5%" },
+  { id: "xlarge", label: "Extra large", scale: "125%" },
+];
+
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   family,
   language,
   onLanguageChange,
-  theme,
-  onToggleTheme,
+  textSize,
+  onTextSizeChange,
   pilotStudies,
   onFamilyDeleted,
   onToast,
@@ -72,7 +79,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     QRCode.toDataURL(pairUrl, {
       width: 160,
       margin: 2,
-      color: { dark: "#0f172a", light: "#ffffff" },
+      color: { dark: "#03040A", light: "#ffffff" },
     })
       .then(setQrDataUrl)
       .catch(() => setQrDataUrl(""));
@@ -144,21 +151,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const shareText = `Join our ScamShield family circle to protect ${family.parentName}. Use code ${family.familyCode} or open: ${window.location.origin}/?pair=${family.familyCode}`;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-6 pb-28 space-y-8">
+    <div className="max-w-4xl mx-auto px-4 py-6 pb-28 space-y-8 ss-enter">
       <div className="flex items-center gap-3">
-        <SettingsIcon className="w-7 h-7 text-[#1a73e8] dark:text-blue-400" />
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
+        <SettingsIcon className="w-7 h-7 text-[var(--ss-accent)]" />
+        <h1 className="font-display text-2xl sm:text-3xl font-bold ss-gradient-text">
           Settings
         </h1>
       </div>
 
-      {/* Voice Language & Appearance */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-6">
+      {/* Voice Language, Region & Text Size */}
+      <section className="ss-card p-6 space-y-6">
         <div>
-          <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+          <h2 className="font-display text-lg font-bold text-[var(--ss-text)]">
             Voice language for parent
           </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 mb-3">
+          <p className="text-sm text-[var(--ss-text-2)] mt-1 mb-3">
             The entire interface remains in English. Only spoken output (Voice Assistant, Live Call Guard warnings, and verdict read-aloud) uses this language.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -171,10 +178,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   void updateFamilyLanguage(family.id, code);
                   onToast?.(`Spoken voice language set to ${t.voiceLanguageLabels[code]}`, "success");
                 }}
-                className={`min-h-[44px] px-5 rounded-xl font-bold text-sm border transition-colors ${
-                  language === code
-                    ? "bg-[#1a73e8] text-white border-[#1a73e8]"
-                    : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+                className={`min-h-[44px] px-5 text-sm font-bold ${
+                  language === code ? "ss-btn-primary" : "ss-btn-ghost"
                 }`}
               >
                 {t.voiceLanguageLabels[code]}
@@ -183,11 +188,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </div>
         </div>
 
-        <div className="pt-5 border-t border-slate-100 dark:border-slate-800">
-          <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+        <div className="pt-5 border-t border-[var(--ss-border)]">
+          <h2 className="font-display text-lg font-bold text-[var(--ss-text)]">
             Region
           </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 mb-3">
+          <p className="text-sm text-[var(--ss-text-2)] mt-1 mb-3">
             Select your family's region to match emergency reporting links and cybercrime report draft formats.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -205,10 +210,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                       "success"
                     );
                   }}
-                  className={`min-h-[44px] px-5 rounded-xl font-bold text-sm border transition-colors ${
-                    activeRegion === code
-                      ? "bg-[#1a73e8] text-white border-[#1a73e8]"
-                      : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+                  className={`min-h-[44px] px-5 text-sm font-bold ${
+                    activeRegion === code ? "ss-btn-primary" : "ss-btn-ghost"
                   }`}
                 >
                   {cfg.label}
@@ -216,60 +219,78 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               );
             })}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+          <p className="text-xs text-[var(--ss-text-2)] mt-2.5">
             Active reporting:{" "}
-            {getRegionConfig(family.region).code === "US"
-              ? "Report to the FTC (reportfraud.ftc.gov) & FTC fraud report drafts"
-              : "1930 Cyber Helpline & cybercrime.gov.in report drafts"}
+            <span className="text-[var(--ss-accent)] font-semibold">
+              {getRegionConfig(family.region).code === "US"
+                ? "Report to the FTC (reportfraud.ftc.gov) & FTC fraud report drafts"
+                : "1930 Cyber Helpline & cybercrime.gov.in report drafts"}
+            </span>
           </p>
         </div>
 
-        <div className="pt-5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
-          <div>
-            <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
-              Appearance
+        <div className="pt-5 border-t border-[var(--ss-border)]">
+          <div className="flex items-center gap-2">
+            <Type className="w-5 h-5 text-[var(--ss-accent)]" />
+            <h2 className="font-display text-lg font-bold text-[var(--ss-text)]">
+              Text size
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              Switch between light and dark mode across the app.
-            </p>
           </div>
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            className="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-bold text-sm flex items-center gap-2 shrink-0"
-          >
-            {theme === "dark" ? <Sun className="w-4 h-4 text-[#f9ab00]" /> : <Moon className="w-4 h-4 text-[#1a73e8]" />}
-            <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
-          </button>
+          <p className="text-sm text-[var(--ss-text-2)] mt-1 mb-3">
+            Adjust reading size on this device. Parent screens default to Large for easier reading.
+          </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Text size">
+            {TEXT_SIZE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={textSize === opt.id}
+                onClick={() => {
+                  onTextSizeChange(opt.id);
+                  onToast?.(`Text size set to ${opt.label}`, "success");
+                }}
+                className={`min-h-[44px] px-5 text-sm font-bold ${
+                  textSize === opt.id ? "ss-btn-primary" : "ss-btn-ghost"
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span className="font-mono text-xs opacity-80">{opt.scale}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
       {/* Family Pairing & QR Code */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5">
-        <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+      <section className="ss-card p-6 space-y-5">
+        <h2 className="font-display text-lg font-bold text-[var(--ss-text)]">
           Family pairing
         </h2>
         <div className="grid sm:grid-cols-3 gap-4 items-center">
           <div className="sm:col-span-2 space-y-3">
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">6-digit family code</p>
-              <p className="font-mono text-3xl font-extrabold text-[#1a73e8] dark:text-blue-400 tracking-[0.2em] mt-1 tabular-nums">
+            <div className="p-4 ss-card-subtle">
+              <p className="text-xs font-semibold text-[var(--ss-text-2)]">6-digit family code</p>
+              <p className="font-mono text-3xl font-bold text-[var(--ss-accent)] tracking-[0.2em] mt-1 tabular-nums">
                 {family.familyCode}
               </p>
               <div className="flex flex-wrap gap-2 mt-3">
                 <button
                   type="button"
                   onClick={() => void handleCopyCode()}
-                  className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center gap-1.5"
+                  className="ss-btn-ghost min-h-[40px] px-3.5 text-xs"
                 >
-                  {copied ? <Check className="w-3.5 h-3.5 text-[#188038]" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? (
+                    <Check className="w-3.5 h-3.5 text-[var(--ss-safe)]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
                   <span>{copied ? "Copied" : "Copy"}</span>
                 </button>
                 <a
                   href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[40px] px-3.5 rounded-xl bg-[#188038] text-white text-xs font-bold flex items-center gap-1.5"
+                  className="ss-btn-safe min-h-[40px] px-3.5 text-xs"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                   <span>Share via WhatsApp</span>
@@ -277,36 +298,37 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
-              <p className="text-slate-500 dark:text-slate-400">Protected parent & guardian</p>
-              <p className="text-base font-bold text-slate-900 dark:text-white mt-1">
+            <div className="p-4 ss-card-subtle text-sm">
+              <p className="text-[var(--ss-text-2)]">Protected parent & guardian</p>
+              <p className="text-base font-bold text-[var(--ss-text)] mt-1">
                 {family.parentName} · {family.guardianName} ({family.guardianPhone})
               </p>
             </div>
           </div>
 
           {qrDataUrl && (
-            <div className="flex flex-col items-center justify-center p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div className="flex flex-col items-center justify-center p-3 ss-card-subtle">
               <img
                 src={qrDataUrl}
                 alt={`QR code for family code ${family.familyCode}`}
-                className="w-36 h-36 rounded-lg bg-white p-1"
+                className="w-36 h-36 rounded-lg bg-[#FFFFFF] p-1.5"
               />
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">Scan to pair guardian</p>
+              <p className="text-xs text-[var(--ss-text-2)] mt-2">Scan to pair guardian</p>
             </div>
           )}
         </div>
       </section>
 
       {/* Pilot Study Logger */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5">
+      <section className="ss-card p-6 space-y-5">
         <div className="flex items-center gap-2.5">
-          <ClipboardList className="w-6 h-6 text-[#1a73e8] dark:text-blue-400" />
+          <ClipboardList className="w-6 h-6 text-[var(--ss-accent)]" />
           <div>
-            <h2 className="font-display text-xl font-extrabold text-slate-900 dark:text-white">
-              Pilot Study Recorder ({pilotStudies.length} logged)
+            <h2 className="font-display text-xl font-bold text-[var(--ss-text)]">
+              Pilot Study Recorder (
+              <span className="font-mono tabular-nums">{pilotStudies.length}</span> logged)
             </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300">
+            <p className="text-sm text-[var(--ss-text-2)]">
               Log real user tests (first name only). Saved permanently to Firestore for Impact.
             </p>
           </div>
@@ -314,7 +336,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         <form onSubmit={handleSavePilot} className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <label className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5">
               Tester first name only
             </label>
             <input
@@ -323,18 +345,18 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               onChange={(e) => setTesterFirstName(e.target.value)}
               required
               placeholder="e.g. Lakshmi"
-              className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              className="ss-input min-h-[44px] px-3 text-sm"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <label className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5">
               Age group
             </label>
             <select
               value={ageGroup}
               onChange={(e) => setAgeGroup(e.target.value as typeof ageGroup)}
-              className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              className="ss-input min-h-[44px] px-3 text-sm"
             >
               <option value="50-59">50-59</option>
               <option value="60-69">60-69</option>
@@ -344,13 +366,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <label className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5">
               Voice language tested
             </label>
             <select
               value={pilotLang}
               onChange={(e) => setPilotLang(e.target.value as AppLanguage)}
-              className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              className="ss-input min-h-[44px] px-3 text-sm"
             >
               <option value="en">English</option>
               <option value="ta">Tamil</option>
@@ -359,7 +381,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <label className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5">
               Time taken (seconds)
             </label>
             <input
@@ -370,12 +392,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               onChange={(e) => setTimeTakenSec(e.target.value)}
               required
               placeholder="Seconds"
-              className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              className="ss-input min-h-[44px] px-3 text-sm font-mono"
             />
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <label className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5">
               Test messages checked
             </label>
             <input
@@ -384,24 +406,24 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               onChange={(e) => setMessagesChecked(e.target.value)}
               required
               placeholder="e.g. Fake 300% WhatsApp stock tip + digital arrest call"
-              className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              className="ss-input min-h-[44px] px-3 text-sm"
             />
           </div>
 
           <div className="sm:col-span-2">
-            <label className="flex items-center gap-2.5 text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
+            <label className="flex items-center gap-2.5 text-sm font-semibold text-[var(--ss-text)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={identifiedScam}
                 onChange={(e) => setIdentifiedScam(e.target.checked)}
-                className="w-4 h-4 accent-[#188038]"
+                className="w-4 h-4 accent-[#22D39A]"
               />
               <span>Tester correctly identified the scam using ScamShield</span>
             </label>
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <label className="block text-sm font-semibold text-[var(--ss-text)] mb-1.5">
               Short quote
             </label>
             <textarea
@@ -410,7 +432,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               onChange={(e) => setQuote(e.target.value)}
               required
               placeholder="What did the tester say?"
-              className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
+              className="ss-input p-3 text-sm"
             />
           </div>
 
@@ -418,12 +440,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <button
               type="submit"
               disabled={pilotSaving}
-              className="min-h-[48px] px-6 rounded-xl bg-[#1a73e8] hover:bg-[#1557b0] text-white text-sm font-bold"
+              className="ss-btn-primary px-6 text-sm"
             >
               {pilotSaving ? "Saving..." : "Record Pilot Test"}
             </button>
             {pilotMsg && (
-              <span className="text-sm font-semibold text-[#188038] dark:text-emerald-400">
+              <span className="text-sm font-semibold text-[var(--ss-safe)]">
                 {pilotMsg}
               </span>
             )}
@@ -432,11 +454,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       </section>
 
       {/* Demo Controls & Privacy */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
-        <h2 className="font-display text-lg font-extrabold text-slate-900 dark:text-white">
+      <section className="ss-card p-6 space-y-4">
+        <h2 className="font-display text-lg font-bold text-[var(--ss-text)]">
           Privacy & Data Controls
         </h2>
-        <p className="text-sm text-slate-600 dark:text-slate-300">
+        <p className="text-sm text-[var(--ss-text-2)]">
           We never store call audio. “Reset demo family” clears only this family's checks and alerts while preserving Pilot Study records.
         </p>
 
@@ -445,7 +467,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             type="button"
             disabled={busyAction !== null}
             onClick={() => setConfirmKind("reset")}
-            className="min-h-[48px] px-5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-900 dark:text-white text-sm font-bold flex items-center gap-2"
+            className="ss-btn-ghost px-5 text-sm"
           >
             <RotateCcw className="w-4 h-4" />
             <span>Reset demo family</span>
@@ -455,7 +477,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             type="button"
             disabled={busyAction !== null}
             onClick={() => setConfirmKind("delete")}
-            className="min-h-[48px] px-5 rounded-xl bg-[#d93025] hover:bg-[#b72219] text-white text-sm font-bold flex items-center gap-2"
+            className="ss-btn-danger px-5 text-sm"
           >
             <Trash2 className="w-4 h-4" />
             <span>Delete my data</span>

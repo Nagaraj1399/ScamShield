@@ -434,7 +434,8 @@ service cloud.firestore {
           && incoming().createdByUid == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
-          && isFamilyMember(familyId);
+          && isFamilyMember(familyId)
+          && (!('parentContinuedAnyway' in incoming()) || incoming().parentContinuedAnyway == false || request.auth.uid == get(/databases/$(database)/documents/families/$(familyId)).data.parentUid);
         allow update: if isEmailVerified() && isValidId(familyId) && isValidId(alertId)
           && isValidGuardianAlert(incoming())
           && incoming().familyId == existing().familyId
@@ -450,6 +451,7 @@ service cloud.firestore {
             )
             || (
               !(existing().status in ['confirmed_scam', 'false_alarm'])
+              && request.auth.uid == get(/databases/$(database)/documents/families/$(familyId)).data.guardianUid
               && incoming().guardianDecision in ['hold_scam', 'safe']
               && incoming().decidedBy == request.auth.uid
               && incoming().decidedAt == request.time
@@ -457,12 +459,16 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly(['guardianDecision', 'decidedAt', 'decidedBy', 'status', 'pauseTimeline', 'updatedAt'])
             )
             || (
-              incoming().parentContinuedAnyway == true
+              request.auth.uid == get(/databases/$(database)/documents/families/$(familyId)).data.parentUid
+              && incoming().parentContinuedAnyway == true
               && incoming().diff(existing()).affectedKeys().hasOnly(['parentContinuedAnyway', 'pauseTimeline', 'updatedAt'])
             )
             || incoming().diff(existing()).affectedKeys().hasOnly(['blockedPhoneDone', 'blockedUpiDone', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['cybercrimeDraft', 'updatedAt'])
-            || incoming().diff(existing()).affectedKeys().hasOnly(['guardianUid', 'updatedAt'])
+            || (
+              incoming().guardianUid == get(/databases/$(database)/documents/families/$(familyId)).data.guardianUid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['guardianUid', 'updatedAt'])
+            )
           );
         allow delete: if isEmailVerified() && isValidId(familyId) && isValidId(alertId) && isFamilyMember(familyId);
       }

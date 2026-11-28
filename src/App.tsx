@@ -4,17 +4,17 @@ import {
   Activity,
   ArrowLeft,
   Bell,
+  Check,
   Clock,
   Home,
   Loader2,
   LogOut,
   Mic,
-  Moon,
   Radio,
   Settings,
   ShieldAlert,
   ShieldCheck,
-  Sun,
+  Users,
 } from "lucide-react";
 import type { AppLanguage } from "../shared/constants.ts";
 import type {
@@ -36,11 +36,12 @@ import { LessonsScreen } from "./components/LessonsScreen.tsx";
 import { LiveCallGuard } from "./components/LiveCallGuard.tsx";
 import { ParentHome } from "./components/ParentHome.tsx";
 import { PauseBeforePayModal } from "./components/PauseBeforePayModal.tsx";
-import { OfflineIndicator, PWAInstallButton } from "./components/PWAInstall.tsx";
+import { OfflineIndicator, PWAInstallBanner, PWAInstallButton } from "./components/PWAInstall.tsx";
 import { ScamRadarScreen } from "./components/ScamRadarScreen.tsx";
-import { SettingsScreen } from "./components/SettingsScreen.tsx";
+import { SettingsScreen, type TextSizeOption } from "./components/SettingsScreen.tsx";
 import { SetupScreen } from "./components/SetupScreen.tsx";
 import { StagePresenterView } from "./components/StagePresenterView.tsx";
+import { GlowShield, SpaceBackground } from "./components/ThemeVisuals.tsx";
 import { ToastBanner, type ToastMessage } from "./components/ToastAndDialog.tsx";
 import { VoiceAssistant } from "./components/VoiceAssistant.tsx";
 import { auth, signInWithGoogle, signOutUser } from "./firebase.ts";
@@ -62,6 +63,8 @@ import { playGuardianChime } from "./utils/media.ts";
 type ParentTab = "home" | "check" | "voice" | "history" | "live" | "lessons";
 type GuardianTab = "alerts" | "radar" | "impact" | "settings";
 
+const TEXT_SIZE_STORAGE_KEY = "scamshield-text-size";
+
 const EMPTY_COUNTERS: GlobalCounterDoc = {
   familiesProtected: 0,
   scamsCaught: 0,
@@ -82,14 +85,14 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
 
-  const [theme, setTheme] = useState<"light" | "dark">(() => {
+  const [savedTextSize, setSavedTextSize] = useState<TextSizeOption | null>(() => {
     try {
-      const saved = localStorage.getItem("scamshield-theme");
-      if (saved === "dark" || saved === "light") return saved;
+      const saved = localStorage.getItem(TEXT_SIZE_STORAGE_KEY);
+      if (saved === "normal" || saved === "large" || saved === "xlarge") return saved;
     } catch {
       // ignore storage restrictions
     }
-    return "light";
+    return null;
   });
 
   const [language, setLanguage] = useState<AppLanguage>("en");
@@ -139,22 +142,30 @@ export default function App() {
     }, 3500);
   }, []);
 
-  // Apply light/dark theme class to <html>
+  // Midnight Shield is permanently dark; scale root font-size per device setting (Parent screens default to Large)
+  const isParentScreen = Boolean(user && family && !isStageRoute && activeRole === "parent");
+  const effectiveTextSize: TextSizeOption =
+    savedTextSize ?? (isParentScreen ? "large" : "normal");
+
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === "dark") {
-      root.classList.add("dark");
-    } else {
-      root.classList.remove("dark");
-    }
-    try {
-      localStorage.setItem("scamshield-theme", theme);
-    } catch {
-      // ignore
-    }
-  }, [theme]);
+    root.classList.add("dark");
+    root.style.fontSize =
+      effectiveTextSize === "xlarge"
+        ? "125%"
+        : effectiveTextSize === "large"
+          ? "112.5%"
+          : "100%";
+  }, [effectiveTextSize]);
 
-  const toggleTheme = () => setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  const handleTextSizeChange = useCallback((size: TextSizeOption) => {
+    setSavedTextSize(size);
+    try {
+      localStorage.setItem(TEXT_SIZE_STORAGE_KEY, size);
+    } catch {
+      // ignore storage restrictions
+    }
+  }, []);
 
   // Sync /stage browser route on back/forward navigation
   useEffect(() => {
@@ -341,13 +352,14 @@ export default function App() {
 
   if (!authReady || profileLoading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center gap-4 p-6">
-        <div className="w-14 h-14 rounded-2xl bg-[#1a73e8] text-white flex items-center justify-center">
-          <ShieldCheck className="w-8 h-8" />
-        </div>
-        <div className="flex items-center gap-2 text-lg font-bold text-slate-700 dark:text-slate-200">
-          <Loader2 className="w-5 h-5 animate-spin text-[#1a73e8]" />
-          <span>Loading ScamShield…</span>
+      <div className="min-h-screen relative text-[var(--ss-text)] flex flex-col items-center justify-center gap-5 p-6">
+        <SpaceBackground variant="subtle" />
+        <div className="relative z-10 flex flex-col items-center gap-4 ss-enter">
+          <GlowShield color="blue" size={64} />
+          <div className="flex items-center gap-2.5 text-lg font-bold text-[var(--ss-text)]">
+            <Loader2 className="w-5 h-5 animate-spin text-[var(--ss-primary)]" />
+            <span>Loading ScamShield…</span>
+          </div>
         </div>
       </div>
     );
@@ -356,32 +368,27 @@ export default function App() {
   // Impact preview accessible from landing when signed in
   if (showImpactPreview && (!user || !family)) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      <div className="min-h-screen relative text-[var(--ss-text)]">
+        <SpaceBackground variant="subtle" />
         <OfflineIndicator />
-        <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 sticky top-0 z-30">
+        <header className="ss-glass-bar border-b sticky top-0 z-30">
           <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
             <button
               type="button"
               onClick={() => setShowImpactPreview(false)}
-              className="font-bold text-[#1a73e8] dark:text-blue-400 text-base min-h-[44px] flex items-center gap-1.5"
+              className="ss-chip min-h-[40px] hover:border-[var(--ss-accent)]/40 transition-colors"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4 text-[var(--ss-accent)]" />
               <span>Back to ScamShield</span>
             </button>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleTheme}
-                aria-label="Toggle color theme"
-                className="min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-center"
-              >
-                {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
               <PWAInstallButton compact />
             </div>
           </div>
         </header>
-        <ImpactScreen counters={counters} pilotStudies={pilotStudies} />
+        <div className="relative z-10">
+          <ImpactScreen counters={counters} pilotStudies={pilotStudies} />
+        </div>
       </div>
     );
   }
@@ -389,41 +396,138 @@ export default function App() {
   // Sign-in gate before Setup
   if (!user && setupRole) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
+      <div className="min-h-screen relative flex items-center justify-center p-4 text-[var(--ss-text)]">
+        <SpaceBackground variant="subtle" />
         <OfflineIndicator />
-        <div className="max-w-md w-full border border-slate-200 dark:border-slate-800 rounded-2xl p-8 space-y-6 text-center bg-white dark:bg-slate-900 shadow-xs">
-          <div className="w-16 h-16 rounded-2xl bg-[#1a73e8] text-white flex items-center justify-center mx-auto">
-            <ShieldCheck className="w-9 h-9" />
+        <div className="relative z-10 max-w-[440px] w-full ss-card p-6 sm:p-8 space-y-6 text-center ss-enter">
+          <div className="flex justify-center">
+            <GlowShield color="blue" size={46} animate={false} />
           </div>
-          <div className="space-y-2">
-            <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+          <div className="space-y-1.5">
+            <h1 className="font-display text-2xl font-bold ss-gradient-text">
               {setupRole === "parent" ? t.iAmParent : t.protectMyParent}
             </h1>
-            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-sm sm:text-base text-[var(--ss-text-2)] leading-relaxed">
               Sign in with Google so your family's alerts, check history, and 6-digit pairing code stay private and secure.
             </p>
           </div>
+
+          {/* Role Choice Glass Cards */}
+          <div className="grid grid-cols-2 gap-3 text-left" role="radiogroup" aria-label="Choose your role">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={setupRole === "parent"}
+              onClick={() => {
+                setSetupRole("parent");
+                setActiveRole("parent");
+              }}
+              className={`rounded-2xl p-4 border backdrop-blur-md transition-all flex flex-col gap-2 min-h-[108px] ${
+                setupRole === "parent"
+                  ? "bg-[#2F5BFF]/16 border-[#2F5BFF] shadow-[0_0_24px_rgba(47,91,255,0.42)]"
+                  : "bg-[#0B0E22]/70 border-[var(--ss-border)] hover:border-[var(--ss-accent)]/40"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <ShieldCheck
+                  className={`w-5 h-5 ${
+                    setupRole === "parent"
+                      ? "text-[var(--ss-accent)]"
+                      : "text-[var(--ss-text-2)]"
+                  }`}
+                />
+                {setupRole === "parent" && (
+                  <Check className="w-4 h-4 text-[var(--ss-accent)]" />
+                )}
+              </div>
+              <span className="font-display text-sm font-bold text-[var(--ss-text)]">
+                {t.iAmParent}
+              </span>
+              <span className="text-xs text-[var(--ss-text-2)] leading-snug">
+                Spoken warnings &amp; call guard
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={setupRole === "guardian"}
+              onClick={() => {
+                setSetupRole("guardian");
+                setActiveRole("guardian");
+              }}
+              className={`rounded-2xl p-4 border backdrop-blur-md transition-all flex flex-col gap-2 min-h-[108px] ${
+                setupRole === "guardian"
+                  ? "bg-[#2F5BFF]/16 border-[#2F5BFF] shadow-[0_0_24px_rgba(47,91,255,0.42)]"
+                  : "bg-[#0B0E22]/70 border-[var(--ss-border)] hover:border-[var(--ss-accent)]/40"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <Users
+                  className={`w-5 h-5 ${
+                    setupRole === "guardian"
+                      ? "text-[var(--ss-accent)]"
+                      : "text-[var(--ss-text-2)]"
+                  }`}
+                />
+                {setupRole === "guardian" && (
+                  <Check className="w-4 h-4 text-[var(--ss-accent)]" />
+                )}
+              </div>
+              <span className="font-display text-sm font-bold text-[var(--ss-text)]">
+                {t.protectMyParent}
+              </span>
+              <span className="text-xs text-[var(--ss-text-2)] leading-snug">
+                Live alerts &amp; pause payments
+              </span>
+            </button>
+          </div>
+
           {authError && (
             <div
               role="alert"
-              className="rounded-xl border border-[#d93025]/30 bg-[#d93025]/5 p-3 text-sm font-semibold text-[#d93025] dark:text-red-400"
+              className="rounded-xl border border-[var(--ss-scam)]/40 bg-[var(--ss-scam)]/12 p-3 text-sm font-semibold text-[#FF8A95]"
             >
               {authError}
             </div>
           )}
+
+          {/* White-text Ghost Button with Google Logo */}
           <button
             type="button"
             disabled={signingIn}
             onClick={() => void handleGoogleSignIn()}
-            className="w-full min-h-[60px] rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] disabled:opacity-60 text-white text-lg font-bold flex items-center justify-center gap-3 transition-colors"
+            className="w-full min-h-[56px] ss-btn-ghost text-white border-white/30 hover:border-[var(--ss-accent)]/60 text-base font-bold"
           >
-            {signingIn && <Loader2 className="w-5 h-5 animate-spin" />}
+            {signingIn ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.87-3a7.17 7.17 0 0 1-10.68-3.77H1.4v3.1A12 12 0 0 0 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.4 14.32a7.2 7.2 0 0 1 0-4.64v-3.1H1.4a12 12 0 0 0 0 10.84l4-3.1Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.4 6.58l4 3.1A7.16 7.16 0 0 1 12 4.75Z"
+                />
+              </svg>
+            )}
             <span>Continue with Google</span>
           </button>
+
           <button
             type="button"
             onClick={() => setSetupRole(null)}
-            className="w-full min-h-[44px] text-base font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            className="w-full min-h-[42px] text-sm font-semibold text-[var(--ss-text-2)] hover:text-[var(--ss-text)] transition-colors"
           >
             Back
           </button>
@@ -460,24 +564,25 @@ export default function App() {
   // Sign-in gate when visiting /stage directly without an active session
   if (isStageRoute && !user) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
+      <div className="min-h-screen relative flex items-center justify-center p-4 text-[var(--ss-text)]">
+        <SpaceBackground variant="subtle" />
         <OfflineIndicator />
-        <div className="max-w-md w-full border border-slate-200 dark:border-slate-800 rounded-2xl p-8 space-y-6 text-center bg-white dark:bg-slate-900 shadow-xs">
-          <div className="w-16 h-16 rounded-2xl bg-[#1a73e8] text-white flex items-center justify-center mx-auto">
-            <ShieldCheck className="w-9 h-9" />
+        <div className="relative z-10 max-w-[440px] w-full ss-card p-6 sm:p-8 space-y-6 text-center ss-enter">
+          <div className="flex justify-center">
+            <GlowShield color="blue" size={46} animate={false} />
           </div>
-          <div className="space-y-2">
-            <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white">
+          <div className="space-y-1.5">
+            <h1 className="font-display text-2xl font-bold ss-gradient-text">
               Guardian Stage View (/stage)
             </h1>
-            <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-sm sm:text-base text-[var(--ss-text-2)] leading-relaxed">
               Sign in with the guardian Google account to project your live family dashboard and parent phone mirror.
             </p>
           </div>
           {authError && (
             <div
               role="alert"
-              className="rounded-xl border border-[#d93025]/30 bg-[#d93025]/5 p-3 text-sm font-semibold text-[#d93025] dark:text-red-400"
+              className="rounded-xl border border-[var(--ss-scam)]/40 bg-[var(--ss-scam)]/12 p-3 text-sm font-semibold text-[#FF8A95]"
             >
               {authError}
             </div>
@@ -486,15 +591,36 @@ export default function App() {
             type="button"
             disabled={signingIn}
             onClick={() => void handleGoogleSignIn()}
-            className="w-full min-h-[60px] rounded-2xl bg-[#1a73e8] hover:bg-[#1557b0] disabled:opacity-60 text-white text-lg font-bold flex items-center justify-center gap-3 transition-colors"
+            className="w-full min-h-[56px] ss-btn-ghost text-white border-white/30 hover:border-[var(--ss-accent)]/60 text-base font-bold"
           >
-            {signingIn && <Loader2 className="w-5 h-5 animate-spin" />}
+            {signingIn ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.87-3a7.17 7.17 0 0 1-10.68-3.77H1.4v3.1A12 12 0 0 0 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.4 14.32a7.2 7.2 0 0 1 0-4.64v-3.1H1.4a12 12 0 0 0 0 10.84l4-3.1Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.4 6.58l4 3.1A7.16 7.16 0 0 1 12 4.75Z"
+                />
+              </svg>
+            )}
             <span>Continue with Google</span>
           </button>
           <button
             type="button"
             onClick={exitStageView}
-            className="w-full min-h-[44px] text-base font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+            className="w-full min-h-[42px] text-sm font-semibold text-[var(--ss-text-2)] hover:text-[var(--ss-text)] transition-colors"
           >
             Back to ScamShield
           </button>
@@ -510,12 +636,11 @@ export default function App() {
         <OfflineIndicator />
         <LandingScreen
           language={language}
-          theme={theme}
-          onToggleTheme={toggleTheme}
           onStartRole={handleStartRole}
           onViewImpact={() => setShowImpactPreview(true)}
           isSignedIn={!!user}
         />
+        <PWAInstallBanner />
       </>
     );
   }
@@ -530,8 +655,6 @@ export default function App() {
           language={language}
           alerts={alerts}
           checks={checks}
-          theme={theme}
-          onToggleTheme={toggleTheme}
           onExitStage={exitStageView}
           onToast={showToast}
         />
@@ -555,11 +678,12 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
+    <div className="min-h-screen relative text-[var(--ss-text)] flex flex-col">
+      <SpaceBackground variant="subtle" />
       <OfflineIndicator />
 
-      {/* Top App Bar */}
-      <header className="border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs sticky top-0 z-30">
+      {/* Top Glass Header Bar */}
+      <header className="ss-glass-bar border-b sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-2 sm:gap-3">
           <button
             type="button"
@@ -569,28 +693,26 @@ export default function App() {
             }}
             className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1a73e8] to-[#0d47a1] flex items-center justify-center text-white shrink-0">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <span className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <GlowShield color="blue" size={34} animate={false} />
+            <span className="font-display text-lg sm:text-xl font-bold tracking-tight text-[var(--ss-text)]">
               ScamShield
             </span>
           </button>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Role Switcher */}
             <div
-              className="flex items-center p-1 bg-slate-100 dark:bg-slate-800 rounded-xl"
+              className="flex items-center p-1 rounded-full bg-[#13162F]/80 border border-[var(--ss-border)] backdrop-blur-md"
               role="group"
               aria-label="View mode"
             >
               <button
                 type="button"
                 onClick={() => setActiveRole("parent")}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 min-h-[36px] transition-colors ${
+                className={`px-3 py-1 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 min-h-[34px] transition-all ${
                   activeRole === "parent"
-                    ? "bg-white dark:bg-slate-900 text-[#1a73e8] dark:text-blue-400 shadow-xs"
-                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                    ? "bg-[var(--ss-primary)] text-white shadow-[0_0_16px_rgba(47,91,255,0.55)]"
+                    : "text-[var(--ss-text-2)] hover:text-[var(--ss-text)]"
                 }`}
               >
                 Parent
@@ -598,30 +720,20 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveRole("guardian")}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 min-h-[36px] flex items-center gap-1.5 transition-colors ${
+                className={`px-3 py-1 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 min-h-[34px] flex items-center gap-1.5 transition-all ${
                   activeRole === "guardian"
-                    ? "bg-white dark:bg-slate-900 text-[#1a73e8] dark:text-blue-400 shadow-xs"
-                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                    ? "bg-[var(--ss-primary)] text-white shadow-[0_0_16px_rgba(47,91,255,0.55)]"
+                    : "text-[var(--ss-text-2)] hover:text-[var(--ss-text)]"
                 }`}
               >
                 <span>Guardian</span>
                 {newAlertsCount > 0 && (
-                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#d93025] text-white text-xs font-extrabold tabular-nums">
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--ss-scam)] text-white font-mono text-xs font-bold tabular-nums shadow-[0_0_10px_rgba(255,77,94,0.6)]">
                     {newAlertsCount}
                   </span>
                 )}
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              className="min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0"
-            >
-              {theme === "dark" ? <Sun className="w-4 h-4 text-[#f9ab00]" /> : <Moon className="w-4 h-4" />}
-            </button>
 
             <button
               type="button"
@@ -631,7 +743,7 @@ export default function App() {
               }}
               title="Settings"
               aria-label="Open Settings"
-              className="min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0"
+              className="ss-chip min-h-[40px] min-w-[40px] p-0 hover:border-[var(--ss-accent)]/40 text-[var(--ss-text-2)] hover:text-[var(--ss-text)] transition-colors shrink-0"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -645,7 +757,7 @@ export default function App() {
               onClick={() => void signOutUser()}
               title="Sign out"
               aria-label="Sign out"
-              className="min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0"
+              className="ss-chip min-h-[40px] min-w-[40px] p-0 hover:border-[var(--ss-accent)]/40 text-[var(--ss-text-2)] hover:text-[var(--ss-text)] transition-colors shrink-0"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -654,7 +766,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1">
+      <main className="flex-1 relative z-10">
         {activeRole === "parent" ? (
           <>
             {(parentTab === "live" || parentTab === "lessons") && (
@@ -662,7 +774,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setParentTab("home")}
-                  className="inline-flex items-center gap-1.5 text-base font-bold text-[#1a73e8] dark:text-blue-400 hover:underline min-h-[44px]"
+                  className="ss-chip min-h-[42px] text-sm font-bold text-[var(--ss-accent)] hover:border-[var(--ss-accent)]/40"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Back to Home</span>
@@ -742,8 +854,8 @@ export default function App() {
                 family={family}
                 language={language}
                 onLanguageChange={handleLanguageChange}
-                theme={theme}
-                onToggleTheme={toggleTheme}
+                textSize={effectiveTextSize}
+                onTextSizeChange={handleTextSizeChange}
                 pilotStudies={pilotStudies}
                 onToast={showToast}
                 onFamilyDeleted={() => {
@@ -766,7 +878,7 @@ export default function App() {
           onClick={() => setVoiceDrawerOpen(true)}
           aria-label="Open ScamShield Voice Assistant"
           title="Ask ScamShield by voice"
-          className="fixed bottom-20 right-4 sm:right-6 z-30 h-14 px-5 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white shadow-lg flex items-center gap-2 font-bold text-base transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a73e8]"
+          className="fixed bottom-20 right-4 sm:right-6 z-30 h-14 px-5 rounded-full ss-btn-primary text-base"
         >
           <Mic className="w-6 h-6 shrink-0" />
           <span className="hidden sm:inline">Ask by voice</span>
@@ -779,9 +891,9 @@ export default function App() {
           role="dialog"
           aria-modal="true"
           aria-label="ScamShield Voice Assistant"
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-[#03040A]/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
-          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-[20px] bg-[#0B0E22] border border-[var(--ss-border)] p-5 sm:p-6 shadow-[0_24px_60px_rgba(3,4,10,0.85)]">
             <VoiceAssistant
               isDrawer
               family={family}
@@ -817,10 +929,10 @@ export default function App() {
           );
         })()}
 
-      {/* Bottom Navigation Bar with Icons + Labels */}
+      {/* Glass Bottom Navigation Bar */}
       <nav
         aria-label={activeRole === "parent" ? "Parent navigation" : "Guardian navigation"}
-        className="fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs"
+        className="fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-[var(--ss-border)] bg-[#0B0E22]/88 backdrop-blur-xl"
       >
         <div className="max-w-3xl mx-auto h-full grid grid-cols-4">
           {activeRole === "parent"
@@ -835,14 +947,24 @@ export default function App() {
                     type="button"
                     onClick={() => setParentTab(item.id)}
                     aria-current={isActive ? "page" : undefined}
-                    className={`flex flex-col items-center justify-center gap-0.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#1a73e8] ${
+                    className={`relative flex flex-col items-center justify-center gap-1 text-xs font-bold transition-colors ${
                       isActive
-                        ? "text-[#1a73e8] dark:text-blue-400"
-                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        ? "text-[var(--ss-text)]"
+                        : "text-[var(--ss-text-2)] hover:text-[var(--ss-text)]"
                     }`}
                   >
-                    <Icon className="w-5 h-5 shrink-0" />
+                    <Icon
+                      className={`w-5 h-5 shrink-0 ${
+                        isActive ? "text-[var(--ss-primary)]" : ""
+                      }`}
+                    />
                     <span>{item.label}</span>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-1 h-0.5 w-8 rounded-full bg-[var(--ss-primary)] shadow-[0_0_12px_#2F5BFF]"
+                      />
+                    )}
                   </button>
                 );
               })
@@ -855,27 +977,38 @@ export default function App() {
                     type="button"
                     onClick={() => setGuardianTab(item.id)}
                     aria-current={isActive ? "page" : undefined}
-                    className={`relative flex flex-col items-center justify-center gap-0.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#1a73e8] ${
+                    className={`relative flex flex-col items-center justify-center gap-1 text-xs font-bold transition-colors ${
                       isActive
-                        ? "text-[#1a73e8] dark:text-blue-400"
-                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        ? "text-[var(--ss-text)]"
+                        : "text-[var(--ss-text-2)] hover:text-[var(--ss-text)]"
                     }`}
                   >
                     <div className="relative">
-                      <Icon className="w-5 h-5 shrink-0" />
+                      <Icon
+                        className={`w-5 h-5 shrink-0 ${
+                          isActive ? "text-[var(--ss-primary)]" : ""
+                        }`}
+                      />
                       {item.badge !== undefined && item.badge > 0 && (
-                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#d93025] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--ss-scam)] text-white font-mono text-[10px] font-bold flex items-center justify-center tabular-nums shadow-[0_0_8px_rgba(255,77,94,0.65)]">
                           {item.badge}
                         </span>
                       )}
                     </div>
                     <span>{item.label}</span>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-1 h-0.5 w-8 rounded-full bg-[var(--ss-primary)] shadow-[0_0_12px_#2F5BFF]"
+                      />
+                    )}
                   </button>
                 );
               })}
         </div>
       </nav>
 
+      <PWAInstallBanner offsetForNav />
       <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
